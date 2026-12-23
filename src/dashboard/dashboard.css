@@ -2124,7 +2124,20 @@ button.chip-soon:hover {
   .quick-link { flex-direction: column; align-items: flex-start; gap: 10px; }
   .quick-arrow { display: none; }
 }
+/* ============================================================
+   Tabs Bar فوق كل شيء دائمًا (طلب المستخدم): أعلى z-index في
+   الموقع، فوق البطاقات والدرج والقوائم والمودال، وقابل للضغط.
+   السبب السابق: .dash-shell كانت z-index:40 فوق الشريط (38)
+   فدفنته تحت البطاقات وحجبت الضغط عنه فتعطل التنقل.
+   ============================================================ */
 @media (max-width: 860px) {
-  /* الدرج فوق شريط التبويبات العائم */
-  .dash-shell { z-index: 40; }
+  .dash-tabbar {
+    z-index: 9999;
+    pointer-events: auto;
+  }
+  .dash-tab { pointer-events: auto; }
+  /* أسفل الدرج لا يُحجب خلف الشريط العائم */
+  .dash-sidebar {
+    padding-bottom: calc(118px + env(safe-area-inset-bottom, 0px));
+  }
 }
