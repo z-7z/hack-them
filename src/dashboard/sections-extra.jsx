@@ -29,7 +29,7 @@ export function AboutSection({ ctx }) {
     {
       icon: 'layers',
       title: 'Luau & Lua',
-      text: 'Luau and Lua are available now — LuaJIT is coming soon, from the same dashboard.',
+      text: 'Luau and Lua protected from one dashboard — LuaJIT is coming soon.',
     },
   ];
   return (
@@ -56,8 +56,12 @@ export function AboutSection({ ctx }) {
         </div>
         <div className="chip-row">
           {LANGUAGES.map((lang) => (
-            <span key={lang.id} className="chip chip-static">
+            <span
+              key={lang.id}
+              className={`chip chip-static${lang.comingSoon ? ' chip-soon' : ''}`}
+            >
               {lang.label} <span className="chip-ext">{lang.ext}</span>
+              {lang.comingSoon ? <span className="chip-soon-badge">Coming Soon</span> : null}
             </span>
           ))}
         </div>
@@ -460,7 +464,7 @@ const PLANS = [
     name: 'Free',
     price: '$0',
     period: 'forever',
-    features: [`${PLAN.monthlyLimit} files / month`, `Up to ${PLAN.maxFileMb} MB per file`, 'Luau & Lua', 'Normal & Minimum strength'],
+    features: [`${PLAN.monthlyLimit} files / month`, `Up to ${PLAN.maxFileMb} MB per file`, 'Luau & Lua protection', 'Normal & Minimum strength'],
     current: true,
   },
   {

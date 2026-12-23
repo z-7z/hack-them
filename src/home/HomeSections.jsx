@@ -63,8 +63,8 @@ const FEATURES = [
   },
   {
     icon: 'file',
-    title: 'Multi-Language',
-    text: 'Luau and Lua protected from one dashboard — LuaJIT coming soon.',
+    title: 'Luau & Lua',
+    text: 'Luau and Lua protected from one dashboard — LuaJIT is coming soon.',
   },
   {
     icon: 'agent',
@@ -101,7 +101,7 @@ const STEPS = [
 const FAQS = [
   [
     'Which languages does Zeox support?',
-    'Luau (.luau) and Lua (.lua) are available now. LuaJIT is coming soon.',
+    'Luau (.luau) and Lua (.lua) are available now. LuaJIT support is coming soon.',
   ],
   [
     'What is the difference between strengths?',
@@ -154,18 +154,26 @@ export default function HomeSections({ navigate, user }) {
       {/* Languages */}
       <HomeSectionHead
         id="languages"
-        muted="Five"
+        muted="Two"
         strong="Languages."
-        sub="One protection pipeline for every script you write."
+        sub="Luau and Lua today — LuaJIT is coming soon."
       />
       <div className="language-grid">
         {LANGUAGES.map((lang, index) => (
-          <RevealCard key={lang.id} index={index} className="language-card">
+          <RevealCard
+            key={lang.id}
+            index={index}
+            className={`language-card${lang.comingSoon ? ' language-card-soon' : ''}`}
+          >
             <span className="language-ext">{lang.ext}</span>
             <h3 className="card-title">{lang.label}</h3>
-            <p className="card-text">
-              {DEMO_FILES.filter((file) => file.language === lang.id).length} demo builds
-            </p>
+            {lang.comingSoon ? (
+              <span className="coming-soon-badge">Coming Soon</span>
+            ) : (
+              <p className="card-text">
+                {DEMO_FILES.filter((file) => file.language === lang.id).length} demo builds
+              </p>
+            )}
           </RevealCard>
         ))}
       </div>
@@ -214,7 +222,7 @@ export default function HomeSections({ navigate, user }) {
             </span>
             <span>
               <strong>
-                <CountUp value={LANGUAGES.length} />
+                <CountUp value={LANGUAGES.filter((lang) => !lang.comingSoon).length} />
               </strong>
               languages
             </span>
