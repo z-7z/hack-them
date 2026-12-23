@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import PixelCanvas from './components/PixelCanvas.jsx';
 import { content } from './content.js';
 
@@ -18,26 +18,7 @@ function DiscordIcon({ className }) {
 }
 
 export default function App() {
-  const [language, setLanguage] = useState(content.defaultLanguage);
   const [showHint, setShowHint] = useState(false);
-  const pillRefs = useRef([]);
-
-  const selectLanguage = (index, focus = false) => {
-    const next =
-      (index + content.languages.length) % content.languages.length;
-    setLanguage(content.languages[next].id);
-    if (focus) pillRefs.current[next]?.focus();
-  };
-
-  const onPillKeyDown = (event, index) => {
-    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
-      event.preventDefault();
-      selectLanguage(index + 1, true);
-    } else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
-      event.preventDefault();
-      selectLanguage(index - 1, true);
-    }
-  };
 
   return (
     <main className="page">
@@ -56,10 +37,15 @@ export default function App() {
               </a>
             ))}
           </nav>
-          <a className="btn btn-dark btn-small btn-discord" href="#">
-            <DiscordIcon className="discord-icon discord-icon-small" />
-            {content.joinDiscordLabel}
-          </a>
+          <div className="nav-actions">
+            <a className="btn btn-light btn-small" href="#/login">
+              {content.loginLabel}
+            </a>
+            <a className="btn btn-dark btn-small btn-discord" href="#">
+              <DiscordIcon className="discord-icon discord-icon-small" />
+              {content.joinDiscordLabel}
+            </a>
+          </div>
         </header>
 
         <div className="hero">
@@ -68,33 +54,6 @@ export default function App() {
             <span className="headline-strong">{content.headlineStrong}</span>
           </h1>
           <p className="subtext">{content.subtext}</p>
-
-          <div
-            className="languages"
-            role="radiogroup"
-            aria-label={content.languagesLabel}
-          >
-            {content.languages.map((lang, index) => {
-              const selected = lang.id === language;
-              return (
-                <button
-                  key={lang.id}
-                  ref={(el) => {
-                    pillRefs.current[index] = el;
-                  }}
-                  type="button"
-                  role="radio"
-                  aria-checked={selected}
-                  className={`lang-pill${selected ? ' is-selected' : ''}`}
-                  onClick={() => setLanguage(lang.id)}
-                  onKeyDown={(event) => onPillKeyDown(event, index)}
-                >
-                  {lang.label}
-                  <span className="lang-ext">{lang.ext}</span>
-                </button>
-              );
-            })}
-          </div>
 
           <button
             type="button"
@@ -107,18 +66,20 @@ export default function App() {
             {showHint ? content.ctaHint : ' '}
           </p>
 
+        </div>
+
+        <footer className="site-footer">
+          <nav className="footer-domains" aria-label="Zeox domains">
+            {content.footerLinks.map((link) => (
+              <a key={link} href={`https://${link}`}>
+                {link}
+              </a>
+            ))}
+          </nav>
           <span className="powered-badge">
             <DiscordIcon className="discord-icon" />
             {content.poweredByLabel}
           </span>
-        </div>
-
-        <footer className="site-footer" aria-label="Zeox domains">
-          {content.footerLinks.map((link) => (
-            <a key={link} href={`https://${link}`}>
-              {link}
-            </a>
-          ))}
         </footer>
       </section>
     </main>
