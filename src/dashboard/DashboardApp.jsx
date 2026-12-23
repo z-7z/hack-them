@@ -202,15 +202,6 @@ export default function DashboardApp({ route, navigate, theme, setTheme, toggleT
     navigate('/', { replace: true });
   };
 
-  // توهج البطاقات يتبع المؤشر (spotlight) — متغيرات CSS فقط، دون إعادة رسم
-  const handleSpotlight = (event) => {
-    const card = event.target.closest?.('.spot-card');
-    if (!card) return;
-    const rect = card.getBoundingClientRect();
-    card.style.setProperty('--mx', `${event.clientX - rect.left}px`);
-    card.style.setProperty('--my', `${event.clientY - rect.top}px`);
-  };
-
   const SectionComponent = SECTION_COMPONENTS[sectionId];
   const metadata = user?.user_metadata || {};
   const emailName = user?.email ? user.email.split('@')[0] : '';
@@ -258,7 +249,7 @@ export default function DashboardApp({ route, navigate, theme, setTheme, toggleT
   };
 
   return (
-    <div className="dash-shell" onMouseMove={handleSpotlight}>
+    <div className="dash-shell">
       <button
         type="button"
         className={`dash-overlay${menuOpen ? ' dash-overlay-show' : ''}`}

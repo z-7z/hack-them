@@ -156,11 +156,11 @@ export function Icon({ name, className = 'dash-icon' }) {
   );
 }
 
-// بطاقة متحركة: دخول متدرج + hover lift + توهج يتبع المؤشر (spotlight)
+// بطاقة مسطحة: دخول متدرج هادئ، وhover يغيّر الحد والخلفية فقط
 export function Card({ index = 0, className = '', children, as: Tag = 'section' }) {
   return (
     <Tag
-      className={`dash-card spot-card anim-card ${className}`}
+      className={`dash-card anim-card ${className}`}
       style={{ '--i': index }}
     >
       {children}

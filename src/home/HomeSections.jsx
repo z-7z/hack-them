@@ -3,7 +3,7 @@ import { LANGUAGES, UPDATES, formatDate } from '../dashboard/data.js';
 import { CountUp, Icon } from '../dashboard/shared.jsx';
 import { DiscordIcon, InternalLink } from '../components/ui.jsx';
 
-// بطاقة تظهر عند التمرير إليها (IntersectionObserver) مع spotlight عند hover
+// بطاقة مسطحة تظهر عند التمرير إليها (IntersectionObserver)
 function RevealCard({ index = 0, className = '', children }) {
   const ref = useRef(null);
   useEffect(() => {
@@ -28,7 +28,7 @@ function RevealCard({ index = 0, className = '', children }) {
     return () => observer.disconnect();
   }, []);
   return (
-    <section ref={ref} className={`dash-card spot-card reveal-card ${className}`} style={{ '--i': index }}>
+    <section ref={ref} className={`dash-card reveal-card ${className}`} style={{ '--i': index }}>
       {children}
     </section>
   );
@@ -161,16 +161,8 @@ const FAQS = [
 
 export default function HomeSections({ navigate, user }) {
   const dashTarget = user ? '/dashboard' : '/login';
-  const handleSpotlight = (event) => {
-    const card = event.target.closest?.('.spot-card');
-    if (!card) return;
-    const rect = card.getBoundingClientRect();
-    card.style.setProperty('--mx', `${event.clientX - rect.left}px`);
-    card.style.setProperty('--my', `${event.clientY - rect.top}px`);
-  };
-
   return (
-    <div className="home-sections" onMouseMove={handleSpotlight}>
+    <div className="home-sections">
       {/* معاينة Dashboard حقيقية الشكل تحت الـhero مباشرة */}
       <RevealCard index={0} className="hero-preview">
         <div className="hero-preview-bar" aria-hidden="true">
