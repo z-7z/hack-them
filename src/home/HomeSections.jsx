@@ -64,7 +64,7 @@ const FEATURES = [
   {
     icon: 'file',
     title: 'Multi-Language',
-    text: 'LuaJIT, Luau, Lua, Python and JavaScript protected from one dashboard.',
+    text: 'Luau and Lua protected from one dashboard — LuaJIT coming soon.',
   },
   {
     icon: 'agent',
@@ -101,7 +101,7 @@ const STEPS = [
 const FAQS = [
   [
     'Which languages does Zeox support?',
-    'LuaJIT (.lua), Luau (.luau), Lua (.lua), Python (.py) and JavaScript (.js).',
+    'Luau (.luau) and Lua (.lua) are available now. LuaJIT is coming soon.',
   ],
   [
     'What is the difference between strengths?',

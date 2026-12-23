@@ -2,6 +2,14 @@ import { useEffect, useRef, useState } from 'react';
 import { AGENT_SUGGESTIONS, DOCS, LANGUAGES, PLAN, formatBytes } from './data.js';
 import { Card, Icon, PreviewBadge, SectionHead } from './shared.jsx';
 import { DiscordIcon, InternalLink } from '../components/ui.jsx';
+import {
+  fetchApiKeys,
+  createApiKey,
+  revokeApiKey,
+  deleteApiKey,
+  fetchSupportTickets,
+  createSupportTicket,
+} from '../lib/zeoxApi.js';
 
 /* ================= About Us ================= */
 
@@ -20,8 +28,8 @@ export function AboutSection({ ctx }) {
     },
     {
       icon: 'layers',
-      title: 'Five languages',
-      text: 'LuaJIT, Luau, Lua, Python and JavaScript — one dashboard for every script you ship.',
+      title: 'Luau & Lua',
+      text: 'Luau and Lua are available now — LuaJIT is coming soon, from the same dashboard.',
     },
   ];
   return (
@@ -121,7 +129,7 @@ export function DocsSection() {
             {active.id === 'api' ? (
               <pre className="code-block">{`POST https://api.zeox.xyz/protect
 Authorization: Bearer <your-api-key>
-{ "language": "luau", "strength": "Maximum" }`}</pre>
+{ "language": "luau", "strength": "maximum" }`}</pre>
             ) : null}
             {active.id === 'strength' ? (
               <ul className="change-list">
@@ -271,7 +279,7 @@ export function AgentSection() {
             ref={fileRef}
             type="file"
             className="visually-hidden"
-            accept=".lua,.luau,.py,.js,.mjs,.cjs,.ts,.txt"
+            accept=".lua,.luau,.txt"
             aria-label="Attach a file for the agent"
             onChange={(event) => setAttachment(event.target.files?.[0] || null)}
           />
@@ -297,39 +305,68 @@ export function AgentSection() {
 
 /* ================= API Keys ================= */
 
-const DEMO_KEYS = [
-  { id: 'key-1', name: 'Main bot', prefix: 'zeox_live_••••••••4f2a', created: '2026-12-10' },
-  { id: 'key-2', name: 'Testing', prefix: 'zeox_test_••••••••9b71', created: '2026-12-18' },
-];
-
 export function ApiKeysSection({ ctx }) {
-  const { settings } = ctx;
-  const [keys, setKeys] = useState(DEMO_KEYS);
+  const { settings, user } = ctx;
+  const userId = user?.id ?? null;
+  const [keys, setKeys] = useState([]);
   const [name, setName] = useState('');
-  const [revealed, setRevealed] = useState({});
   const [notice, setNotice] = useState(null);
+  const [createdKey, setCreatedKey] = useState(null);
+  const [busy, setBusy] = useState(false);
 
-  const createKey = (event) => {
+  useEffect(() => {
+    if (!userId) return undefined;
+    let mounted = true;
+    fetchApiKeys(userId)
+      .then((rows) => {
+        if (mounted) setKeys(rows);
+      })
+      .catch((error) => {
+        if (mounted) setNotice({ type: 'error', text: error.message || 'Could not load API keys.' });
+      });
+    return () => {
+      mounted = false;
+    };
+  }, [userId]);
+
+  const createKey = async (event) => {
     event.preventDefault();
-    const label = name.trim() || 'Untitled key';
-    const suffix = Math.random().toString(16).slice(2, 6);
-    setKeys((current) => [
-      {
-        id: `key-${Date.now()}`,
-        name: label,
-        prefix: `zeox_live_••••••••${suffix}`,
-        created: new Date().toISOString().slice(0, 10),
-      },
-      ...current,
-    ]);
-    setName('');
-    setNotice('Preview key created locally — real keys are issued by api.zeox.xyz.');
+    if (busy || !userId) return;
+    setBusy(true);
+    setNotice(null);
+    try {
+      const { rawKey, key } = await createApiKey(userId, name.trim() || 'Untitled key');
+      setKeys((current) => [key, ...current]);
+      setCreatedKey(rawKey);
+      setName('');
+      setNotice({ type: 'success', text: 'Key created — copy it now. It will not be shown again.' });
+    } catch (error) {
+      setNotice({ type: 'error', text: error.message || 'Could not create the key.' });
+    } finally {
+      setBusy(false);
+    }
   };
 
-  const removeKey = (key) => {
+  const revokeKey = async (key) => {
+    if (settings.confirmDelete && !window.confirm(`Revoke API key "${key.name}"? Apps using it will stop working.`)) return;
+    try {
+      const updated = await revokeApiKey(key.id);
+      setKeys((current) => current.map((item) => (item.id === key.id ? updated : item)));
+      setNotice({ type: 'success', text: `Revoked "${key.name}".` });
+    } catch (error) {
+      setNotice({ type: 'error', text: error.message || 'Revoke failed.' });
+    }
+  };
+
+  const removeKey = async (key) => {
     if (settings.confirmDelete && !window.confirm(`Delete API key "${key.name}"?`)) return;
-    setKeys((current) => current.filter((item) => item.id !== key.id));
-    setNotice(`Deleted "${key.name}" locally (Preview).`);
+    try {
+      await deleteApiKey(key.id);
+      setKeys((current) => current.filter((item) => item.id !== key.id));
+      setNotice({ type: 'success', text: `Deleted "${key.name}".` });
+    } catch (error) {
+      setNotice({ type: 'error', text: error.message || 'Delete failed.' });
+    }
   };
 
   return (
@@ -337,7 +374,7 @@ export function ApiKeysSection({ ctx }) {
       <SectionHead
         muted="API"
         strong="Keys."
-        sub="Keys for api.zeox.xyz. Preview only — no real keys are issued yet."
+        sub="Keys for api.zeox.xyz. The raw key is shown once at creation — only its hash is stored."
       />
       <Card index={1}>
         <form className="inline-form" onSubmit={createKey}>
@@ -352,14 +389,25 @@ export function ApiKeysSection({ ctx }) {
               onChange={(event) => setName(event.target.value)}
             />
           </div>
-          <button type="submit" className="btn btn-dark btn-small dash-cta">
-            <Icon name="key" className="dash-icon dash-icon-sm" /> Create key
+          <button type="submit" className="btn btn-dark btn-small dash-cta" disabled={busy}>
+            <Icon name="key" className="dash-icon dash-icon-sm" /> {busy ? 'Creating…' : 'Create key'}
           </button>
         </form>
         {notice ? (
-          <p className="auth-status auth-status-success" role="status">
-            {notice}
+          <p className={`auth-status auth-status-${notice.type || 'info'}`} role="status">
+            {notice.text}
           </p>
+        ) : null}
+        {createdKey ? (
+          <div>
+            <p className="card-text">
+              Save this key now — for your security it is stored only as a hash and cannot be shown again:
+            </p>
+            <pre className="code-block">{createdKey}</pre>
+            <button type="button" className="btn btn-light btn-small" onClick={() => setCreatedKey(null)}>
+              I have saved it
+            </button>
+          </div>
         ) : null}
       </Card>
 
@@ -372,22 +420,18 @@ export function ApiKeysSection({ ctx }) {
             <span className="file-main">
               <span className="file-name">{key.name}</span>
               <span className="file-meta">
-                <code>{revealed[key.id] ? key.prefix.replace('••••••••', 'preview_') : key.prefix}</code>
+                <code>{key.prefix}</code>
                 {' · '}Created {key.created}
+                {key.lastUsedAt ? ` · Last used ${key.lastUsedAt.slice(0, 10)}` : ' · Never used'}
               </span>
             </span>
-            <PreviewBadge />
-            <button
-              type="button"
-              className="icon-btn"
-              aria-label={revealed[key.id] ? `Hide ${key.name}` : `Reveal ${key.name}`}
-              aria-pressed={Boolean(revealed[key.id])}
-              onClick={() =>
-                setRevealed((current) => ({ ...current, [key.id]: !current[key.id] }))
-              }
-            >
-              <Icon name="eye" className="dash-icon dash-icon-sm" />
-            </button>
+            {key.revokedAt ? (
+              <span className="chip chip-static">Revoked</span>
+            ) : (
+              <button type="button" className="btn btn-light btn-small" onClick={() => revokeKey(key)}>
+                Revoke
+              </button>
+            )}
             <button
               type="button"
               className="icon-btn icon-btn-danger"
@@ -401,7 +445,7 @@ export function ApiKeysSection({ ctx }) {
         {keys.length === 0 ? (
           <Card index={2} className="empty-card">
             <h2>No API keys</h2>
-            <p>Create your first key above when the API launches.</p>
+            <p>Create your first key above — copy it when it is shown once.</p>
           </Card>
         ) : null}
       </div>
@@ -416,7 +460,7 @@ const PLANS = [
     name: 'Free',
     price: '$0',
     period: 'forever',
-    features: [`${PLAN.monthlyLimit} files / month`, `Up to ${PLAN.maxFileMb} MB per file`, 'All 5 languages', 'Normal & Minimum strength'],
+    features: [`${PLAN.monthlyLimit} files / month`, `Up to ${PLAN.maxFileMb} MB per file`, 'Luau & Lua', 'Normal & Minimum strength'],
     current: true,
   },
   {
@@ -435,8 +479,10 @@ const PLANS = [
   },
 ];
 
-export function BillingSection() {
+export function BillingSection({ ctx }) {
   const [notice, setNotice] = useState(null);
+  const currentPlan = String(ctx?.planInfo?.name || ctx?.profile?.plan || 'Free').toLowerCase();
+  const plans = PLANS.map((plan) => ({ ...plan, current: plan.name.toLowerCase() === currentPlan }));
   return (
     <>
       <SectionHead
@@ -445,7 +491,7 @@ export function BillingSection() {
         sub="Compare plans. Payments connect later — upgrading is a preview for now."
       />
       <div className="dash-grid-3">
-        {PLANS.map((plan, index) => (
+        {plans.map((plan, index) => (
           <Card
             key={plan.name}
             index={index + 1}
@@ -487,29 +533,54 @@ export function BillingSection() {
 
 /* ================= Support ================= */
 
-export function SupportSection() {
+export function SupportSection({ ctx }) {
+  const { user } = ctx;
+  const userId = user?.id ?? null;
   const [subject, setSubject] = useState('');
   const [message, setMessage] = useState('');
   const [notice, setNotice] = useState(null);
+  const [tickets, setTickets] = useState([]);
+  const [sending, setSending] = useState(false);
 
-  const submitTicket = (event) => {
+  useEffect(() => {
+    if (!userId) return undefined;
+    let mounted = true;
+    fetchSupportTickets(userId)
+      .then((rows) => {
+        if (mounted) setTickets(rows);
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, [userId]);
+
+  const submitTicket = async (event) => {
     event.preventDefault();
     if (!subject.trim() || !message.trim()) {
       setNotice({ type: 'error', text: 'Add a subject and a message first.' });
       return;
     }
-    setNotice({
-      type: 'info',
-      text: 'Preview — tickets connect with the database later. For now, reach us on Discord.',
-    });
-    setSubject('');
-    setMessage('');
+    if (!userId || sending) return;
+    setSending(true);
+    setNotice(null);
+    try {
+      const ticket = await createSupportTicket(userId, subject.trim(), message.trim());
+      setTickets((current) => [ticket, ...current]);
+      setSubject('');
+      setMessage('');
+      setNotice({ type: 'success', text: 'Ticket received — track its status below.' });
+    } catch (error) {
+      setNotice({ type: 'error', text: error.message || 'Could not send the ticket.' });
+    } finally {
+      setSending(false);
+    }
   };
 
   const faqs = [
     ['My protected file does not run', 'Try Normal strength first, and make sure the language matches your runtime (Luau vs Lua).'],
     ['A build failed', 'Check Latest for the failed status, then re-upload the original file. Very large files may need Pro.'],
-    ['How do I get API access?', 'Create a key in API Keys — real keys activate when api.zeox.xyz launches.'],
+    ['How do I get API access?', 'Create a key in API Keys and use it with api.zeox.xyz once the API launches.'],
   ];
 
   return (
@@ -541,7 +612,6 @@ export function SupportSection() {
         <Card index={2}>
           <div className="card-head">
             <h2>Open a ticket</h2>
-            <PreviewBadge />
           </div>
           <form className="auth-form" onSubmit={submitTicket}>
             <div className="field">
@@ -564,8 +634,8 @@ export function SupportSection() {
                 onChange={(event) => setMessage(event.target.value)}
               />
             </div>
-            <button type="submit" className="btn btn-dark btn-auth dash-cta">
-              Send ticket
+            <button type="submit" className="btn btn-dark btn-auth dash-cta" disabled={sending}>
+              {sending ? 'Sending…' : 'Send ticket'}
             </button>
           </form>
           <p
@@ -573,8 +643,33 @@ export function SupportSection() {
             role="status"
             aria-live="polite"
           >
-            {notice ? notice.text : ' '}
+            {notice ? notice.text : ' '}
           </p>
+          {tickets.length > 0 ? (
+            <>
+              <h3 className="mini-title">Your tickets</h3>
+              <ul className="file-rows">
+                {tickets.map((ticket) => (
+                  <li key={ticket.id}>
+                    <span className="file-main">
+                      <span className="file-name">{ticket.subject}</span>
+                      <span className="file-meta">{ticket.message}</span>
+                      <span className="file-meta">
+                        {new Date(ticket.createdAt).toLocaleDateString('en-GB', {
+                          day: 'numeric',
+                          month: 'short',
+                          year: 'numeric',
+                        })}
+                      </span>
+                    </span>
+                    <span className="chip chip-static">
+                      {ticket.status.charAt(0).toUpperCase() + ticket.status.slice(1)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : null}
         </Card>
       </div>
     </>

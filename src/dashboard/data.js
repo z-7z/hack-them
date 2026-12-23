@@ -6,11 +6,8 @@
 // ============================================================
 
 export const LANGUAGES = [
-  { id: 'luajit', label: 'LuaJIT', ext: '.lua' },
   { id: 'luau', label: 'Luau', ext: '.luau' },
   { id: 'lua', label: 'Lua', ext: '.lua' },
-  { id: 'python', label: 'Python', ext: '.py' },
-  { id: 'javascript', label: 'JavaScript', ext: '.js' },
 ];
 
 export const languageLabel = (id) =>
@@ -19,9 +16,7 @@ export const languageLabel = (id) =>
 export const detectLanguage = (fileName = '') => {
   const ext = fileName.toLowerCase().split('.').pop();
   if (ext === 'luau') return 'luau';
-  if (ext === 'py') return 'python';
-  if (ext === 'js' || ext === 'mjs' || ext === 'cjs' || ext === 'ts') return 'javascript';
-  if (ext === 'lua') return 'luau';
+  if (ext === 'lua') return 'lua';
   return null;
 };
 
@@ -73,6 +68,24 @@ export const PLAN = {
   maxFileMb: 5,
 };
 
+// حدود الخطة الحقيقية (تُفرض قبل القبول في Protection وتُعرض في الـDashboard)
+// Free: 100 ملف/شهر و5MB — Pro: 1000 و25MB — Team: 5000 و100MB
+export const PLAN_LIMITS = {
+  free: { name: 'Free', monthlyLimit: 100, maxFileMb: 5 },
+  pro: { name: 'Pro', monthlyLimit: 1000, maxFileMb: 25 },
+  team: { name: 'Team', monthlyLimit: 5000, maxFileMb: 100 },
+};
+
+export const planInfoFor = (plan) =>
+  PLAN_LIMITS[String(plan || 'free').toLowerCase()] || PLAN_LIMITS.free;
+
+// الواجهة تعرض قيم قوة مكتوبة بأحرف كبيرة (Maximum...)، والقاعدة تحفظها صغيرة
+export const strengthToDb = (strength) => String(strength || 'maximum').toLowerCase();
+
+const STRENGTH_LABELS = { maximum: 'Maximum', normal: 'Normal', minimum: 'Minimum' };
+export const dbToStrengthLabel = (strength) =>
+  STRENGTH_LABELS[String(strength || '').toLowerCase()] || String(strength || 'Maximum');
+
 export const UPDATES = [
   {
     version: 'v2.4.0',
@@ -89,9 +102,9 @@ export const UPDATES = [
     version: 'v2.3.0',
     date: '2026-12-12',
     tag: 'Languages',
-    title: 'Python & JavaScript protection',
+    title: 'Lua support improvements',
     changes: [
-      'Python (.py) and JavaScript (.js) pipelines added',
+      'Better Lua (.lua) detection from the file extension',
       'Automatic language detection from file extension',
     ],
   },
@@ -138,7 +151,7 @@ export const DOCS = [
   {
     id: 'languages',
     title: 'Supported languages',
-    body: 'LuaJIT (.lua), Luau (.luau), Lua (.lua), Python (.py) and JavaScript (.js). Luau output runs in modern executors and Luau runtimes.',
+    body: 'Luau (.luau) and Lua (.lua) are available now. LuaJIT is coming soon. Luau output runs in modern executors and Luau runtimes.',
   },
   {
     id: 'strength',
@@ -166,6 +179,7 @@ export const AGENT_SUGGESTIONS = [
 
 export const DEFAULT_SETTINGS = {
   displayName: 'Zeox User',
+  theme: null,
   defaultLanguage: 'luau',
   defaultStrength: 'Maximum',
   notifications: true,

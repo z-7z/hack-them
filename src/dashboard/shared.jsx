@@ -286,6 +286,12 @@ export function PreviewBadge({ children = 'Preview' }) {
 
 export function StatusPill({ status }) {
   const label =
-    status === 'success' ? 'Protected' : status === 'failed' ? 'Failed' : 'Processing';
+    status === 'protected'
+      ? 'Protected'
+      : status === 'failed'
+        ? 'Failed'
+        : status === 'queued'
+          ? 'Queued'
+          : 'Processing';
   return <span className={`status-pill status-${status}`}>{label}</span>;
 }
