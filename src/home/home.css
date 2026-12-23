@@ -571,18 +571,45 @@
   font-size: 14px;
   gap: 10px;
 }
-.hero-globe-primary {
-  background: linear-gradient(180deg, #6ea8ff, #3d7bf5);
+/* أزرار سوداء بلمعة متوهجة من تحت (وردي وسماوي) بروح زر
+   Open Dashboard السابق — توهج مسطح بلا 3D وبلا رفع. */
+.nav-home .btn,
+.hero-globe-primary,
+.hero-globe-secondary,
+.final-cta .btn-dark {
+  position: relative;
   color: #ffffff;
-  border: 1px solid rgba(168, 200, 255, 0.65);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background:
+    radial-gradient(120% 150% at 18% 118%, rgba(255, 92, 168, 0.62), transparent 58%),
+    radial-gradient(120% 150% at 84% 118%, rgba(56, 205, 255, 0.58), transparent 58%),
+    linear-gradient(180deg, #17181d 0%, #050507 72%);
+  box-shadow:
+    inset 0 -14px 22px -12px rgba(255, 92, 168, 0.55),
+    inset 0 -14px 22px -12px rgba(56, 205, 255, 0.45),
+    0 16px 34px -18px rgba(255, 92, 168, 0.75),
+    0 16px 34px -18px rgba(56, 205, 255, 0.7);
+  transition: box-shadow 0.35s ease, border-color 0.35s ease, filter 0.35s ease;
 }
-.hero-globe-primary:hover { opacity: 0.92; }
+.nav-home .btn:hover,
+.hero-globe-primary:hover,
+.hero-globe-secondary:hover,
+.final-cta .btn-dark:hover {
+  opacity: 1;
+  border-color: rgba(255, 255, 255, 0.32);
+  filter: brightness(1.14);
+  box-shadow:
+    inset 0 -18px 28px -12px rgba(255, 92, 168, 0.8),
+    inset 0 -18px 28px -12px rgba(56, 205, 255, 0.65),
+    0 20px 44px -16px rgba(255, 92, 168, 0.95),
+    0 20px 44px -16px rgba(56, 205, 255, 0.9);
+}
 .hero-globe-secondary {
-  background: rgba(6, 14, 34, 0.72);
-  color: #eef3ff;
-  border: 1px solid rgba(168, 200, 255, 0.35);
+  background:
+    radial-gradient(120% 150% at 18% 118%, rgba(255, 92, 168, 0.4), transparent 58%),
+    radial-gradient(120% 150% at 84% 118%, rgba(56, 205, 255, 0.38), transparent 58%),
+    linear-gradient(180deg, #14151a 0%, #050507 72%);
 }
-.hero-globe-secondary:hover { border-color: rgba(168, 200, 255, 0.7); }
 .hero-globe-hint {
   margin-top: 14px;
   font-size: 12.5px;
