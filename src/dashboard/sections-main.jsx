@@ -25,7 +25,7 @@ import { InternalLink } from '../components/ui.jsx';
 /* ================= Dashboard (إحصائيات) ================= */
 
 export function OverviewSection({ ctx }) {
-  const { files, navigate, settings } = ctx;
+  const { files, navigate, settings, displayName } = ctx;
   const [range, setRange] = useState(30);
 
   const stats = useMemo(() => {
@@ -73,7 +73,7 @@ export function OverviewSection({ ctx }) {
     <>
       <SectionHead
         muted="Welcome back,"
-        strong={`${settings.displayName || 'Zeox User'}.`}
+        strong={`${displayName || settings.displayName || 'Zeox User'}.`}
         sub="Your protection activity at a glance. Demo data until the database is connected."
       >
         <InternalLink to="/dashboard/protection" navigate={navigate} className="btn btn-dark btn-small dash-cta">

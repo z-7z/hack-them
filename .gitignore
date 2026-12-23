@@ -1,6 +1,8 @@
 node_modules
 dist
-.env
+# ملف .env يُرفع للمستودع عمدًا (قيم عامة فقط: VITE_SUPABASE_URL +
+# مفتاح publishable العام) حتى يقرأها Vercel وقت البناء بدون Variables.
+# ممنوع منعًا باتًا وضع service_role أو أي secret في .env لأنه داخل GitHub.
 .env.local
 *.local
 .DS_Store
