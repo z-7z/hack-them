@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { PLAN, SETTINGS_KEY, DEFAULT_SETTINGS, loadSettings, planInfoFor } from './data.js';
 import { Icon } from './shared.jsx';
 import {
@@ -412,6 +413,46 @@ export default function DashboardApp({ route, navigate, theme, setTheme, toggleT
           <SectionComponent ctx={ctx} />
         </main>
       </div>
+
+      {/* شريط تبويبات سفلي للجوال: أهم الأقسام + More يفتح القائمة الكاملة.
+          Portal في body لأن أنميشن الصفحة يبقي transform فيكسر fixed */}
+      {createPortal(
+      <nav className="dash-tabbar" aria-label="Dashboard tabs">
+        {['dashboard', 'protection', 'latest', 'agent'].map((id) => {
+          const section = SECTIONS.find((item) => item.id === id);
+          return (
+            <InternalLink
+              key={id}
+              to={section.path}
+              navigate={navigate}
+              className={`dash-tab${sectionId === id ? ' dash-tab-active' : ''}`}
+              aria-current={sectionId === id ? 'page' : undefined}
+            >
+              <span className="dash-tab-icon">
+                <Icon name={section.icon} />
+                {id === 'latest' && files.length ? (
+                  <span className="dash-tab-badge">{files.length}</span>
+                ) : null}
+              </span>
+              <span className="dash-tab-label">{section.label}</span>
+            </InternalLink>
+          );
+        })}
+        <button
+          type="button"
+          className={`dash-tab${menuOpen || !['dashboard', 'protection', 'latest', 'agent'].includes(sectionId) ? ' dash-tab-active' : ''}`}
+          aria-label="Open all sections"
+          aria-expanded={menuOpen}
+          onClick={() => setMenuOpen(true)}
+        >
+          <span className="dash-tab-icon">
+            <Icon name="more" />
+          </span>
+          <span className="dash-tab-label">More</span>
+        </button>
+      </nav>,
+      document.body,
+      )}
     </div>
   );
 }

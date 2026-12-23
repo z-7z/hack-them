@@ -1887,3 +1887,103 @@ button.chip-soon:hover {
   .dash-topbar-protect .dash-icon { width: 18px; height: 18px; }
   .dash-topbar .theme-toggle { flex: none; }
 }
+
+/* ============================================================
+   Tabs Bar للجوال — شريط تبويبات سفلي ثابت بنمط منتجات
+   حقيقية (Instagram/X): سطح صلب، حد شعري علوي، مؤشر نشط
+   واضح، أهداف لمس مريحة، واحترام safe-area. بلا 3D أو زجاج.
+   يظهر على الجوال فقط؛ سطح المكتب يبقى بالشريط الجانبي.
+   ============================================================ */
+.dash-tabbar { display: none; }
+
+@media (max-width: 860px) {
+  .dash-tabbar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 38;
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
+    border-top: 1px solid var(--border);
+    background: var(--dash-panel-solid);
+  }
+
+  .dash-tab {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    min-height: 52px;
+    padding: 4px 2px;
+    border: none;
+    border-radius: 12px;
+    background: none;
+    font: inherit;
+    color: var(--muted);
+    text-decoration: none;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .dash-tab-icon {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 52px;
+    height: 30px;
+    border-radius: 999px;
+    transition: background-color 0.2s ease, color 0.2s ease;
+  }
+
+  .dash-tab-icon .dash-icon { width: 21px; height: 21px; }
+
+  .dash-tab-label {
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    line-height: 1;
+  }
+
+  .dash-tab-active { color: var(--text); }
+  .dash-tab-active .dash-tab-icon { background: var(--dash-soft-strong); }
+  .dash-tab-active .dash-tab-label { font-weight: 750; }
+
+  .dash-tab:active .dash-tab-icon { background: var(--dash-soft); }
+  .dash-tab:focus-visible { outline: 2px solid var(--text); outline-offset: -2px; }
+
+  .dash-tab-badge {
+    position: absolute;
+    top: -3px;
+    right: 4px;
+    min-width: 17px;
+    height: 17px;
+    padding: 0 4px;
+    display: grid;
+    place-items: center;
+    border-radius: 999px;
+    background: var(--btn-dark-bg);
+    color: var(--btn-dark-text);
+    font-size: 10px;
+    font-weight: 750;
+    line-height: 1;
+  }
+
+  /* المحتوى لا يُحجب خلف الشريط */
+  .dash-main { padding-bottom: calc(104px + env(safe-area-inset-bottom, 0px)); }
+
+  /* الهمبرغر صار زائدًا مع زر More، والتوب بار يخف */
+  .dash-menu-btn { display: none; }
+}
+
+@media (max-width: 560px) {
+  /* مبدّل الثيم موجود في القائمة الكاملة، إخفاؤه هنا يخفف الازدحام */
+  .dash-topbar .theme-toggle { display: none; }
+  .dash-topbar { padding: 12px 14px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dash-tab-icon { transition: none; }
+}
