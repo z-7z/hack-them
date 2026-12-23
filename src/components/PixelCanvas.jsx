@@ -26,7 +26,7 @@ const smoothstep = (a, b, v) => {
   return t * t * (3 - 2 * t);
 };
 
-export default function PixelCanvas() {
+export default function PixelCanvas({ theme = 'light' }) {
   const canvasRef = useRef(null);
 
   useEffect(() => {
@@ -147,8 +147,10 @@ export default function PixelCanvas() {
 
           const size = cell * (0.34 + 0.58 * Math.min(1, intensity));
           const offset = (cell - size) / 2;
-          const shade = Math.round(22 + (1 - Math.min(1, intensity)) * 98);
-          ctx.fillStyle = `rgba(${shade},${shade},${shade + 3},${
+          // البكسل أسود/رمادي على الضوئي وأبيض/رمادي على الداكن
+          const base = Math.round(22 + (1 - Math.min(1, intensity)) * 98);
+          const shade = theme === 'dark' ? 255 - base : base;
+          ctx.fillStyle = `rgba(${shade},${shade},${theme === 'dark' ? shade : shade + 3},${
             0.15 + 0.76 * Math.min(1, intensity)
           })`;
           ctx.fillRect(c * cell + offset, y + offset, size, size);
@@ -184,7 +186,7 @@ export default function PixelCanvas() {
       window.removeEventListener('mousemove', onMouse);
       window.removeEventListener('mouseleave', onLeave);
     };
-  }, []);
+  }, [theme]);
 
   return <canvas ref={canvasRef} className="pixel-canvas" aria-hidden="true" />;
 }
