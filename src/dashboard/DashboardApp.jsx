@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { PLAN, SETTINGS_KEY, DEFAULT_SETTINGS, loadSettings, planInfoFor } from './data.js';
 import { Icon } from './shared.jsx';
 import {
@@ -29,17 +29,17 @@ import {
 
 // ترتيب الشريط الجانبي كما طلبه المستخدم، مع تابات مقترحة في الأخير
 export const SECTIONS = [
-  { id: 'dashboard', label: 'Dashboard', icon: 'dashboard', path: '/dashboard' },
+  { groupStart: 'Overview', id: 'dashboard', label: 'Dashboard', icon: 'dashboard', path: '/dashboard' },
   { id: 'settings', label: 'Settings', icon: 'settings', path: '/dashboard/settings' },
-  { divider: true },
+  { divider: true, group: 'Protection' },
   { id: 'protection', label: 'Protection', icon: 'protection', path: '/dashboard/protection' },
   { id: 'latest', label: 'Latest', icon: 'latest', path: '/dashboard/latest' },
   { id: 'updates', label: 'Updates', icon: 'updates', path: '/dashboard/updates' },
-  { divider: true },
+  { divider: true, group: 'Resources' },
   { id: 'about', label: 'About Us', icon: 'about', path: '/dashboard/about' },
   { id: 'docs', label: 'Docs', icon: 'docs', path: '/dashboard/docs' },
   { id: 'agent', label: 'Agent', icon: 'agent', path: '/dashboard/agent' },
-  { divider: true },
+  { divider: true, group: 'Account' },
   { id: 'api-keys', label: 'API Keys', icon: 'key', path: '/dashboard/api-keys' },
   { id: 'billing', label: 'Billing', icon: 'billing', path: '/dashboard/billing' },
   { id: 'support', label: 'Support', icon: 'support', path: '/dashboard/support' },
@@ -74,6 +74,8 @@ const SECTION_COMPONENTS = {
 export default function DashboardApp({ route, navigate, theme, setTheme, toggleTheme, user, authChecked }) {
   const sectionId = sectionFromRoute(route) || 'dashboard';
   const [menuOpen, setMenuOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
   const [settings, setSettings] = useState(loadSettings);
   const [files, setFiles] = useState([]);
   const [profile, setProfile] = useState(null);
@@ -281,8 +283,15 @@ export default function DashboardApp({ route, navigate, theme, setTheme, toggleT
         <nav className="dash-nav" aria-label="Dashboard sections">
           {SECTIONS.map((section, index) =>
             section.divider ? (
-              <hr key={`divider-${index}`} className="dash-divider" />
+              <div key={`divider-${index}`} className="dash-nav-group">
+                <hr className="dash-divider" />
+                {section.group ? <span className="dash-nav-group-label">{section.group}</span> : null}
+              </div>
             ) : (
+              <Fragment key={section.id}>
+                {section.groupStart ? (
+                  <span className="dash-nav-group-label dash-nav-group-first">{section.groupStart}</span>
+                ) : null}
               <InternalLink
                 key={section.id}
                 to={section.path}
@@ -293,7 +302,12 @@ export default function DashboardApp({ route, navigate, theme, setTheme, toggleT
                 <Icon name={section.icon} />
                 <span>{section.label}</span>
                 {section.id === 'agent' ? <span className="nav-pill">AI</span> : null}
+                {section.id === 'latest' && files.length ? (
+                  <span className="nav-pill nav-count">{files.length}</span>
+                ) : null}
+                {section.id === 'protection' ? <span className="nav-pill nav-live">Luau · Lua</span> : null}
               </InternalLink>
+              </Fragment>
             ),
           )}
         </nav>
@@ -343,11 +357,64 @@ export default function DashboardApp({ route, navigate, theme, setTheme, toggleT
           >
             <Icon name="menu" />
           </button>
-          <Brand navigate={navigate} />
-          <span className="dash-topbar-title">
-            {SECTIONS.find((section) => section.id === sectionId)?.label}
-          </span>
+          <div className="dash-crumb">
+            <span className="dash-crumb-root">Zeox</span>
+            <span className="dash-crumb-sep" aria-hidden="true">/</span>
+            <span className="dash-topbar-title">
+              {SECTIONS.find((section) => section.id === sectionId)?.label}
+            </span>
+          </div>
+          <div className="dash-search">
+            <Icon name="search" className="dash-icon dash-icon-sm dash-search-icon" />
+            <input
+              type="search"
+              value={query}
+              placeholder="Search sections or files…"
+              aria-label="Search sections or files"
+              onChange={(event) => { setQuery(event.target.value); setSearchOpen(true); }}
+              onFocus={() => setSearchOpen(true)}
+              onBlur={() => window.setTimeout(() => setSearchOpen(false), 140)}
+              onKeyDown={(event) => {
+                if (event.key === 'Escape') { setQuery(''); setSearchOpen(false); }
+              }}
+            />
+            {searchOpen && query.trim() ? (
+              <div className="dash-search-results" role="listbox" aria-label="Search results">
+                {SECTIONS.filter((section) => section.id && section.label.toLowerCase().includes(query.trim().toLowerCase()))
+                  .map((section) => (
+                    <button key={section.id} type="button" className="dash-search-item"
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => { navigate(section.path); setQuery(''); setSearchOpen(false); }}>
+                      <Icon name={section.icon} className="dash-icon dash-icon-sm" />
+                      <span>{section.label}</span>
+                      <small>Section</small>
+                    </button>
+                  ))}
+                {files.filter((file) => file.name.toLowerCase().includes(query.trim().toLowerCase())).slice(0, 5)
+                  .map((file) => (
+                    <button key={file.id} type="button" className="dash-search-item"
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => { navigate('/dashboard/latest'); setQuery(''); setSearchOpen(false); }}>
+                      <Icon name="file" className="dash-icon dash-icon-sm" />
+                      <span>{file.name}</span>
+                      <small>{file.language} · {file.status}</small>
+                    </button>
+                  ))}
+                {!SECTIONS.some((section) => section.id && section.label.toLowerCase().includes(query.trim().toLowerCase())) &&
+                !files.some((file) => file.name.toLowerCase().includes(query.trim().toLowerCase())) ? (
+                  <p className="dash-search-empty">No matches for “{query.trim()}”.</p>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+          <InternalLink to="/dashboard/protection" navigate={navigate} className="btn btn-dark btn-small dash-topbar-protect">
+            <Icon name="zap" className="dash-icon dash-icon-sm" /> Protect
+          </InternalLink>
           <ThemeToggle theme={theme} onToggle={toggleTheme} />
+          <button type="button" className="dash-user-chip" onClick={() => navigate('/dashboard/settings')} aria-label="Open settings">
+            {avatarUrl ? <img src={avatarUrl} alt="" referrerPolicy="no-referrer" /> : <span>{initials || 'Z'}</span>}
+            <span className="dash-user-chip-name">{displayName}</span>
+          </button>
         </header>
 
         <main className="dash-main" key={sectionId}>

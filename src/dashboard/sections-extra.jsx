@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useConfirm } from '../components/controls.jsx';
 import { AGENT_SUGGESTIONS, DOCS, LANGUAGES, PLAN, formatBytes } from './data.js';
 import { Card, Icon, PreviewBadge, SectionHead } from './shared.jsx';
 import { DiscordIcon, InternalLink } from '../components/ui.jsx';
@@ -19,17 +20,17 @@ export function AboutSection({ ctx }) {
     {
       icon: 'protection',
       title: 'VM Virtualization',
-      text: 'Your code is compiled into a custom virtual machine with a unique opcode map per build.',
+      text: 'Your code is compiled into a custom virtual machine with a unique opcode map per build, flattened control flow and constants folded into the VM key — there is no readable source left to steal.',
     },
     {
       icon: 'zap',
       title: 'Anti-Tamper',
-      text: 'Integrity canaries and hook detection stop dumpers from reading your protected files.',
+      text: 'Integrity canaries and hook detection watch the runtime, stopping dumpers and loggers from reading your protected files while they execute.',
     },
     {
       icon: 'layers',
       title: 'Luau & Lua',
-      text: 'Luau and Lua protected from one dashboard — LuaJIT is coming soon.',
+      text: 'Luau and Lua protected from one dashboard with the same strengths, options and history — LuaJIT is coming soon.',
     },
   ];
   return (
@@ -311,6 +312,7 @@ export function AgentSection() {
 
 export function ApiKeysSection({ ctx }) {
   const { settings, user } = ctx;
+  const [confirmElement, askConfirm] = useConfirm();
   const userId = user?.id ?? null;
   const [keys, setKeys] = useState([]);
   const [name, setName] = useState('');
@@ -352,7 +354,7 @@ export function ApiKeysSection({ ctx }) {
   };
 
   const revokeKey = async (key) => {
-    if (settings.confirmDelete && !window.confirm(`Revoke API key "${key.name}"? Apps using it will stop working.`)) return;
+    if (settings.confirmDelete && !(await askConfirm({ title: 'Revoke API key?', body: `Revoke API key "${key.name}"? Apps using it will stop working.`, confirmLabel: 'Revoke' }))) return;
     try {
       const updated = await revokeApiKey(key.id);
       setKeys((current) => current.map((item) => (item.id === key.id ? updated : item)));
@@ -363,7 +365,7 @@ export function ApiKeysSection({ ctx }) {
   };
 
   const removeKey = async (key) => {
-    if (settings.confirmDelete && !window.confirm(`Delete API key "${key.name}"?`)) return;
+    if (settings.confirmDelete && !(await askConfirm({ title: 'Delete API key?', body: `Delete API key "${key.name}"? This cannot be undone.`, confirmLabel: 'Delete' }))) return;
     try {
       await deleteApiKey(key.id);
       setKeys((current) => current.filter((item) => item.id !== key.id));
@@ -380,6 +382,7 @@ export function ApiKeysSection({ ctx }) {
         strong="Keys."
         sub="Keys for api.zeox.xyz. The raw key is shown once at creation — only its hash is stored."
       />
+      {confirmElement}
       <Card index={1}>
         <form className="inline-form" onSubmit={createKey}>
           <div className="field field-grow">
@@ -464,21 +467,21 @@ const PLANS = [
     name: 'Free',
     price: '$0',
     period: 'forever',
-    features: [`${PLAN.monthlyLimit} files / month`, `Up to ${PLAN.maxFileMb} MB per file`, 'Luau & Lua protection', 'Normal & Minimum strength'],
+    features: [`${PLAN.monthlyLimit} files / month`, `Up to ${PLAN.maxFileMb} MB per file`, 'Luau & Lua protection', 'Maximum strength included', 'Anti-Tamper & VM options', 'Agent access', 'Community support'],
     current: true,
   },
   {
     name: 'Pro',
     price: '$9',
     period: 'per month',
-    features: ['1,000 files / month', 'Up to 25 MB per file', 'Maximum strength + Random VM', 'API access & Agent priority'],
+    features: ['1,000 files / month', 'Up to 25 MB per file', 'Random VM builds', 'API access with hashed keys', 'Priority queue', 'Priority support'],
     current: false,
   },
   {
     name: 'Team',
     price: '$29',
     period: 'per month',
-    features: ['5,000 files / month', 'Up to 100 MB per file', 'Shared workspace & keys', 'Priority support on Discord'],
+    features: ['5,000 files / month', 'Up to 100 MB per file', 'Everything in Pro', 'Shared workspace & keys', 'Team API limits', 'Priority support on Discord'],
     current: false,
   },
 ];

@@ -55,20 +55,41 @@ function useRoute() {
   return [route, navigate];
 }
 
-function SiteFooter() {
+function SiteFooter({ navigate }) {
+  const columns = [
+    { title: 'Product', links: [['Features', '#features'], ['Protection', '#protection'], ['Languages', '#languages'], ['Updates', '#updates']] },
+    { title: 'Dashboard', links: [['Overview', '/dashboard'], ['Protect a file', '/dashboard/protection'], ['Latest files', '/dashboard/latest'], ['Agent', '/dashboard/agent']] },
+    { title: 'Resources', links: [['Docs', '/dashboard/docs'], ['FAQ', '#faq'], ['About Us', '/dashboard/about'], ['Support', '/dashboard/support']] },
+    { title: 'Zeox', links: content.footerLinks.map((link) => [link, `https://${link}`]) },
+  ];
   return (
-    <footer className="site-footer">
-      <nav className="footer-domains" aria-label="Zeox domains">
-        {content.footerLinks.map((link) => (
-          <a key={link} href={`https://${link}`}>
-            {link}
-          </a>
+    <footer className="site-footer site-footer-rich">
+      <div className="footer-grid">
+        <div className="footer-brand">
+          <Brand navigate={navigate} />
+          <p>Obfuscator Files for Luau and Lua — VM virtualization, Anti-Tamper and an in-site Agent, with LuaJIT coming soon.</p>
+          <span className="powered-badge">
+            <DiscordIcon className="discord-icon" />
+            {content.poweredByLabel}
+          </span>
+        </div>
+        {columns.map((column) => (
+          <nav key={column.title} className="footer-col" aria-label={column.title}>
+            <h3>{column.title}</h3>
+            {column.links.map(([label, href]) =>
+              href.startsWith('/') ? (
+                <InternalLink key={label} to={href} navigate={navigate}>{label}</InternalLink>
+              ) : (
+                <a key={label} href={href}>{label}</a>
+              ),
+            )}
+          </nav>
         ))}
-      </nav>
-      <span className="powered-badge">
-        <DiscordIcon className="discord-icon" />
-        {content.poweredByLabel}
-      </span>
+      </div>
+      <div className="footer-bottom">
+        <span>© {new Date().getFullYear()} Zeox — Obfuscator Files.</span>
+        <span>Luau · Lua · LuaJIT coming soon</span>
+      </div>
     </footer>
   );
 }
@@ -80,8 +101,10 @@ function HomePage({ theme, toggleTheme, navigate, user }) {
         <Brand navigate={navigate} />
         <nav className="nav-links" aria-label="Primary">
           <a href="#features">Features</a>
+          <a href="#protection">Protection</a>
           <a href="#languages">Languages</a>
-          <a href="#how">How</a>
+          <a href="#agent">Agent</a>
+          <a href="#updates">Updates</a>
           <a href="#faq">FAQ</a>
         </nav>
         <div className="nav-actions">
@@ -101,22 +124,33 @@ function HomePage({ theme, toggleTheme, navigate, user }) {
       </header>
 
       <div className="hero hero-home">
+        <span className="hero-eyebrow"><span className="hero-dot" /> Luau &amp; Lua protection · LuaJIT coming soon</span>
         <h1 className="headline">
           <span className="headline-muted">{content.headlineMuted}</span>
           <span className="headline-strong">{content.headlineStrong}</span>
         </h1>
         <p className="subtext">{content.subtext}</p>
-
-        <InternalLink
-          to={user ? '/dashboard' : '/login'}
-          navigate={navigate}
-          className="btn btn-dark btn-cta"
-        >
-          {content.ctaLabel}
-        </InternalLink>
+        <div className="hero-actions">
+          <InternalLink
+            to={user ? '/dashboard' : '/login'}
+            navigate={navigate}
+            className="btn btn-dark btn-cta"
+          >
+            {content.ctaLabel}
+          </InternalLink>
+          <a className="btn btn-light btn-cta hero-secondary" href="#protection">
+            See how protection works
+          </a>
+        </div>
         <p className="cta-hint" aria-live="polite">
-          {user ? ' ' : 'Sign in to open your dashboard.'}
+          {user ? 'Your dashboard is ready.' : 'Sign in with Discord or email to open your dashboard.'}
         </p>
+        <ul className="hero-trust" aria-label="Zeox highlights">
+          <li><strong>VM</strong><span>Virtualization</span></li>
+          <li><strong>Anti-Tamper</strong><span>Integrity canaries</span></li>
+          <li><strong>Agent</strong><span>Edits &amp; protects</span></li>
+          <li><strong>API</strong><span>api.zeox.xyz</span></li>
+        </ul>
         <a className="scroll-hint" href="#features" aria-label="Scroll to features">
           Scroll
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
@@ -127,7 +161,7 @@ function HomePage({ theme, toggleTheme, navigate, user }) {
 
       <HomeSections navigate={navigate} user={user} />
 
-      <SiteFooter />
+      <SiteFooter navigate={navigate} />
     </>
   );
 }
@@ -273,6 +307,16 @@ function LoginPage({ theme, toggleTheme, navigate }) {
             : 'Sign in to open your obfuscator dashboard.'}
         </p>
 
+        <div className="auth-layout">
+        <aside className="auth-benefits" aria-label="What you get with Zeox">
+          <h2>One dashboard for every protected file.</h2>
+          <ul>
+            <li><strong>Protect Luau &amp; Lua</strong><span>VM virtualization, Anti-Tamper and string encryption with Maximum, Normal or Minimum strength.</span></li>
+            <li><strong>Track every build</strong><span>Latest files, activity, plan usage and language mix — saved to your account.</span></li>
+            <li><strong>Ask the Agent</strong><span>Edit a script, explain protection, or protect a file without leaving Zeox.</span></li>
+          </ul>
+          <span className="powered-badge"><DiscordIcon className="discord-icon" /> Powered by Discord</span>
+        </aside>
         <div className="auth-card">
           <button
             type="button"
@@ -391,12 +435,13 @@ function LoginPage({ theme, toggleTheme, navigate }) {
           </p>
         </div>
 
+        </div>
         {!isSupabaseConfigured ? (
           <p className="auth-note">Preview — authentication is not connected yet.</p>
         ) : null}
       </div>
 
-      <SiteFooter />
+      <SiteFooter navigate={navigate} />
     </>
   );
 }
@@ -423,7 +468,7 @@ function NotFoundPage({ theme, toggleTheme, navigate }) {
           {' '}
         </p>
       </div>
-      <SiteFooter />
+      <SiteFooter navigate={navigate} />
     </>
   );
 }

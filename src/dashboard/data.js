@@ -146,12 +146,12 @@ export const DOCS = [
   {
     id: 'getting-started',
     title: 'Getting started',
-    body: 'Create an account, open Protection, drop your file, pick a language and strength, then press Protect. Your protected file appears in Latest when the build finishes.',
+    body: 'Create an account with Discord or email, open Protection, drop your .luau or .lua file, confirm the detected language, pick a strength and options, then press Protect. The build is queued, saved to your account, and appears in Latest with its status — queued, processing, protected or failed — ready to download through a private signed link.',
   },
   {
     id: 'uploading',
     title: 'Uploading a file',
-    body: 'Drag & drop or click to browse. Zeox reads the file name, size and extension locally and detects the language automatically. Free plan files can be up to 5 MB.',
+    body: 'Drag & drop or click to browse. Zeox reads the file name, size and extension and detects Luau (.luau) or Lua (.lua) automatically; unsupported types are rejected with a clear message and LuaJIT is coming soon. Plan limits are checked before upload: Free allows 100 files a month up to 5 MB each, Pro 1,000 files up to 25 MB, Team 5,000 files up to 100 MB.',
   },
   {
     id: 'languages',
@@ -161,17 +161,17 @@ export const DOCS = [
   {
     id: 'strength',
     title: 'Protection strength',
-    body: 'Maximum adds VM virtualization, Anti-Tamper and the heaviest encryption. Normal balances size and safety. Minimum keeps output smallest with light protection.',
+    body: 'Maximum turns everything on — VM virtualization, Anti-Tamper, string encryption and a random VM build — for paid scripts that must never leak. Normal balances output size and safety for everyday builds. Minimum keeps output smallest with light protection for utilities and loaders. You can also toggle Anti-Tamper, VM Virtualization, String Encryption and Random VM Build individually on every build.',
   },
   {
     id: 'api',
     title: 'API',
-    body: 'The Zeox API will live at api.zeox.xyz. Create a key in API Keys, then POST your file with your chosen language and strength. Full reference ships with the API launch.',
+    body: 'The Zeox API lives at api.zeox.xyz. Create a key in API Keys (shown once, stored hashed), then POST your file with your chosen language and strength. Builds are queued with the same plan limits as the dashboard and appear in Latest. Full reference ships with the API launch.',
   },
   {
     id: 'faq',
     title: 'FAQ',
-    body: 'Is my source stored? Files are processed for protection only. Can I re-protect a file? Yes — upload the original again. What if a build fails? Check Latest for the status and try Normal strength.',
+    body: 'Is my source stored? Your upload and protected output are stored privately under your account so you can download them again; downloads use short-lived signed links. Can I re-protect a file? Yes — upload the original again with new options. What if a build fails? Check Latest for the status, confirm the language matches your runtime, and try Normal strength. How do I change my password? Sign out and use Forgot password on the login page.',
   },
 ];
 

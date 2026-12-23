@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
+import { Dropdown, useConfirm } from '../components/controls.jsx';
 import {
   AVAILABLE_LANGUAGES,
   LANGUAGES,
@@ -64,11 +65,12 @@ export function OverviewSection({ ctx }) {
   const successRate = files.length ? (stats.success / files.length) * 100 : 0;
   const usagePercent = Math.min(100, (stats.thisMonth.length / plan.monthlyLimit) * 100);
 
+  const queued = files.filter((file) => file.status === 'queued' || file.status === 'processing').length;
   const statCards = [
-    { icon: 'protection', label: 'Files protected', value: files.length, suffix: '', hint: 'All time' },
-    { icon: 'chart', label: 'This month', value: stats.thisMonth.length, suffix: '', hint: `of ${plan.monthlyLimit} on ${plan.name}` },
-    { icon: 'check', label: 'Success rate', value: successRate, suffix: '%', decimals: 0, hint: `${stats.failed} failed builds` },
-    { icon: 'layers', label: 'Protected size', value: stats.totalBytes / (1024 * 1024), suffix: ' MB', decimals: 1, hint: 'Total source size' },
+    { icon: 'protection', label: 'Files protected', value: files.length, suffix: '', hint: 'All time, across Luau & Lua', detail: `${stats.success} completed · ${queued} in queue` },
+    { icon: 'chart', label: 'This month', value: stats.thisMonth.length, suffix: '', hint: `of ${plan.monthlyLimit} on ${plan.name}`, detail: `${Math.max(0, plan.monthlyLimit - stats.thisMonth.length)} builds remaining` },
+    { icon: 'check', label: 'Success rate', value: successRate, suffix: '%', decimals: 0, hint: `${stats.failed} failed builds`, detail: files.length ? `${stats.success} of ${files.length} builds protected` : 'No builds yet' },
+    { icon: 'layers', label: 'Protected size', value: stats.totalBytes / (1024 * 1024), suffix: ' MB', decimals: 1, hint: 'Total source size', detail: `Up to ${plan.maxFileMb} MB per file on ${plan.name}` },
   ];
 
   return (
@@ -94,6 +96,24 @@ export function OverviewSection({ ctx }) {
             </span>
             <span className="stat-label">{stat.label}</span>
             <span className="stat-hint">{stat.hint}</span>
+            <span className="stat-detail">{stat.detail}</span>
+          </Card>
+        ))}
+      </div>
+
+      <div className="quick-actions">
+        {[
+          ['/dashboard/protection', 'protection', 'Protect a file', 'Upload Luau or Lua and queue a build'],
+          ['/dashboard/latest', 'latest', 'Latest files', 'Search, download or delete your builds'],
+          ['/dashboard/agent', 'agent', 'Ask the Agent', 'Edit a script or get strength advice'],
+          ['/dashboard/api-keys', 'key', 'API keys', 'Automate protection from your bot'],
+        ].map(([to, icon, title, text], index) => (
+          <Card key={to} index={index + 1} className="quick-card">
+            <InternalLink to={to} navigate={navigate} className="quick-link">
+              <span className="stat-icon"><Icon name={icon} /></span>
+              <span><strong>{title}</strong><small>{text}</small></span>
+              <span className="quick-arrow" aria-hidden="true">→</span>
+            </InternalLink>
           </Card>
         ))}
       </div>
@@ -131,7 +151,7 @@ export function OverviewSection({ ctx }) {
           </div>
           <div className="bar-chart" role="img" aria-label={`Files protected per day, last ${range} days`}>
             {stats.days.map((day, index) => (
-              <div className="bar-col" key={`${day.label}-${index}`} title={`${day.label}: ${day.count}`}>
+              <div className="bar-col" key={`${day.label}-${index}`} data-tip={`${day.label}: ${day.count}`}>
                 <span
                   className="bar"
                   style={{ '--h': day.count / maxDay, '--i': index }}
@@ -276,42 +296,45 @@ export function SettingsSection({ ctx }) {
           <div className="form-grid">
             <div className="field">
               <label htmlFor="set-language">Default language</label>
-              <select
+              <Dropdown
                 id="set-language"
+                ariaLabel="Default language"
                 value={draft.defaultLanguage}
-                onChange={(event) => set('defaultLanguage', event.target.value)}
-              >
-                {AVAILABLE_LANGUAGES.map((lang) => (
-                  <option key={lang.id} value={lang.id}>
-                    {lang.label} ({lang.ext})
-                  </option>
-                ))}
-              </select>
+                onChange={(value) => set('defaultLanguage', value)}
+                options={AVAILABLE_LANGUAGES.map((lang) => ({
+                  value: lang.id,
+                  label: `${lang.label} (${lang.ext})`,
+                  desc: lang.id === 'luau' ? 'Roblox & executor runtimes' : 'Plain Lua scripts',
+                  icon: lang.ext.replace('.', ''),
+                }))}
+              />
             </div>
             <div className="field">
               <label htmlFor="set-strength">Default strength</label>
-              <select
+              <Dropdown
                 id="set-strength"
+                ariaLabel="Default strength"
                 value={draft.defaultStrength}
-                onChange={(event) => set('defaultStrength', event.target.value)}
-              >
-                {STRENGTHS.map((strength) => (
-                  <option key={strength} value={strength}>
-                    {strength}
-                  </option>
-                ))}
-              </select>
+                onChange={(value) => set('defaultStrength', value)}
+                options={STRENGTHS.map((strength) => ({
+                  value: strength,
+                  label: strength,
+                  desc: { Maximum: 'VM + Anti-Tamper + encryption', Normal: 'Balanced size and safety', Minimum: 'Smallest output, light protection' }[strength],
+                }))}
+              />
             </div>
             <div className="field">
               <label htmlFor="set-theme">Theme</label>
-              <select
+              <Dropdown
                 id="set-theme"
+                ariaLabel="Theme"
                 value={theme}
-                onChange={(event) => { setTheme(event.target.value); set('theme', event.target.value); }}
-              >
-                <option value="light">Light</option>
-                <option value="dark">Dark</option>
-              </select>
+                onChange={(value) => { setTheme(value); set('theme', value); }}
+                options={[
+                  { value: 'light', label: 'Light', desc: 'Bright pixel background' },
+                  { value: 'dark', label: 'Dark', desc: 'Easy on the eyes at night' },
+                ]}
+              />
             </div>
           </div>
           <div className="toggle-list">
@@ -382,10 +405,10 @@ export function SettingsSection({ ctx }) {
 /* ================= Protection ================= */
 
 const PROTECTION_OPTIONS = [
-  { id: 'antiTamper', label: 'Anti-Tamper', desc: 'Integrity checks that stop dumpers and hooks.' },
-  { id: 'vm', label: 'VM Virtualization', desc: 'Compile your code into a custom virtual machine.' },
-  { id: 'encryptStrings', label: 'String Encryption', desc: 'Per-string keystream encryption for constants.' },
-  { id: 'randomVm', label: 'Random VM Build', desc: 'Unique opcode map for every build.' },
+  { id: 'antiTamper', label: 'Anti-Tamper', desc: 'Integrity canaries and hook detection that stop dumpers, loggers and runtime tampering.' },
+  { id: 'vm', label: 'VM Virtualization', desc: 'Compile your code into a custom virtual machine — no readable source is left behind.' },
+  { id: 'encryptStrings', label: 'String Encryption', desc: 'Every string constant encrypted with its own keystream; decoded only at runtime.' },
+  { id: 'randomVm', label: 'Random VM Build', desc: 'A unique opcode map for every build, so no two outputs share the same VM layout.' },
 ];
 
 export function ProtectionSection({ ctx }) {
@@ -454,6 +477,11 @@ export function ProtectionSection({ ctx }) {
         strong="Your Files."
         sub="Drop a file, choose language and strength. The engine connects via api.zeox.xyz."
       />
+      <ol className="protect-steps" aria-label="Protection steps">
+        <li><span>1</span><strong>Upload</strong><small>Luau (.luau) or Lua (.lua)</small></li>
+        <li><span>2</span><strong>Configure</strong><small>Language, strength &amp; options</small></li>
+        <li><span>3</span><strong>Queue &amp; download</strong><small>Track status in Latest</small></li>
+      </ol>
       <div className="dash-grid-2 dash-grid-protect">
         <Card index={1}>
           <div
@@ -523,7 +551,7 @@ export function ProtectionSection({ ctx }) {
                 className={`chip${language === lang.id ? ' chip-active' : ''}${lang.comingSoon ? ' chip-soon' : ''}`}
                 aria-pressed={language === lang.id}
                 disabled={lang.comingSoon}
-                title={lang.comingSoon ? `${lang.label} is coming soon` : undefined}
+                data-tip={lang.comingSoon ? `${lang.label} is coming soon` : undefined}
                 onClick={() => setLanguage(lang.id)}
               >
                 {lang.label} <span className="chip-ext">{lang.ext}</span>
@@ -591,6 +619,14 @@ export function ProtectionSection({ ctx }) {
                 <dd>{strength}</dd>
               </div>
               <div>
+                <dt>Options</dt>
+                <dd>{Object.entries(options).filter(([, on]) => on).length} of 4 enabled</dd>
+              </div>
+              <div>
+                <dt>Plan limit</dt>
+                <dd>{plan.maxFileMb} MB · {plan.name}</dd>
+              </div>
+              <div>
                 <dt>Output</dt>
                 <dd>{outputName}</dd>
               </div>
@@ -621,6 +657,7 @@ export function ProtectionSection({ ctx }) {
 
 export function LatestSection({ ctx }) {
   const { files, settings, navigate, deleteFile, downloadFile: getDownloadUrl, refreshFiles } = ctx;
+  const [confirmElement, askConfirm] = useConfirm();
   const [query, setQuery] = useState('');
   const [languageFilter, setLanguageFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
@@ -643,7 +680,7 @@ export function LatestSection({ ctx }) {
   }, [files, query, languageFilter, statusFilter, sort]);
 
   const removeFile = async (file) => {
-    if (settings.confirmDelete && !window.confirm(`Delete ${file.name}? This also removes its stored file.`)) return;
+    if (settings.confirmDelete && !(await askConfirm({ title: 'Delete file?', body: `Delete ${file.name}? This also removes its stored file.`, confirmLabel: 'Delete' }))) return;
     try {
       await deleteFile(file);
       await refreshFiles();
@@ -682,6 +719,7 @@ export function LatestSection({ ctx }) {
         <div className="toolbar">
           <label className="search-box">
             <Icon name="search" className="dash-icon dash-icon-sm" />
+      {confirmElement}
             <input
               type="search"
               placeholder="Search files…"
@@ -690,35 +728,38 @@ export function LatestSection({ ctx }) {
               aria-label="Search files"
             />
           </label>
-          <select
+          <Dropdown
+            ariaLabel="Filter by language"
             value={languageFilter}
-            onChange={(event) => setLanguageFilter(event.target.value)}
-            aria-label="Filter by language"
-          >
-            <option value="all">All languages</option>
-            {AVAILABLE_LANGUAGES.map((lang) => (
-              <option key={lang.id} value={lang.id}>
-                {lang.label}
-              </option>
-            ))}
-          </select>
-          <select
+            onChange={setLanguageFilter}
+            options={[
+              { value: 'all', label: 'All languages', desc: 'Luau and Lua together' },
+              ...AVAILABLE_LANGUAGES.map((lang) => ({ value: lang.id, label: lang.label, desc: `${lang.ext} files only`, icon: lang.ext.replace('.', '') })),
+            ]}
+          />
+          <Dropdown
+            ariaLabel="Filter by status"
             value={statusFilter}
-            onChange={(event) => setStatusFilter(event.target.value)}
-            aria-label="Filter by status"
-          >
-            <option value="all">All statuses</option>
-            <option value="protected">Protected</option>
-            <option value="queued">Queued</option>
-            <option value="processing">Processing</option>
-            <option value="failed">Failed</option>
-          </select>
-          <select value={sort} onChange={(event) => setSort(event.target.value)} aria-label="Sort files">
-            <option value="newest">Newest first</option>
-            <option value="oldest">Oldest first</option>
-            <option value="largest">Largest first</option>
-            <option value="name">Name A–Z</option>
-          </select>
+            onChange={setStatusFilter}
+            options={[
+              { value: 'all', label: 'All statuses' },
+              { value: 'protected', label: 'Protected', desc: 'Build finished, ready to download' },
+              { value: 'queued', label: 'Queued', desc: 'Waiting for the engine' },
+              { value: 'processing', label: 'Processing', desc: 'Engine is working now' },
+              { value: 'failed', label: 'Failed', desc: 'Build did not complete' },
+            ]}
+          />
+          <Dropdown
+            ariaLabel="Sort files"
+            value={sort}
+            onChange={setSort}
+            options={[
+              { value: 'newest', label: 'Newest first' },
+              { value: 'oldest', label: 'Oldest first' },
+              { value: 'largest', label: 'Largest first' },
+              { value: 'name', label: 'Name A–Z' },
+            ]}
+          />
         </div>
         <p className="card-foot">
           Showing {visible.length} of {files.length} files
@@ -751,7 +792,7 @@ export function LatestSection({ ctx }) {
                 </span>
                 <StatusPill status={file.status} />
               </div>
-              <h3 className="file-card-name" title={file.name}>
+              <h3 className="file-card-name">
                 {file.name}
               </h3>
               <p className="file-meta">
@@ -768,7 +809,7 @@ export function LatestSection({ ctx }) {
                   type="button"
                   className="btn btn-light btn-small"
                   disabled={!file.outputPath}
-                  title={file.outputPath ? 'Download protected file' : 'No output yet — waiting for the protection engine'}
+                  data-tip={file.outputPath ? 'Download protected file' : 'No output yet — waiting for the protection engine'}
                   onClick={() => handleDownload(file)}
                 >
                   <Icon name="download" className="dash-icon dash-icon-sm" /> Download

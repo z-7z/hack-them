@@ -57,7 +57,7 @@ export function ThemeToggle({ theme, onToggle }) {
       onClick={onToggle}
       aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
       aria-pressed={theme === 'dark'}
-      title={theme === 'dark' ? 'Light mode' : 'Dark mode'}
+      data-tip={theme === 'dark' ? 'Light mode' : 'Dark mode'}
     >
       {theme === 'dark' ? <SunIcon className="theme-icon" /> : <MoonIcon className="theme-icon" />}
     </button>
