@@ -135,23 +135,31 @@ a {
 }
 
 .headline {
-  font-family: 'Bodoni Moda', 'Didot', 'Playfair Display', serif;
-  font-weight: 600;
   font-size: clamp(34px, 4.6vw, 62px);
-  line-height: 1.08;
-  letter-spacing: -0.015em;
 }
 
 .headline span {
   display: block;
 }
 
+/* السطر الأول: Italiana الرفيع الحاد — أكبر قليلًا وأغمق درجة
+   حتى يتوازن بصريًا مع سطر Prata الأسود */
 .headline-muted {
-  color: #b9babc;
-  font-weight: 500;
+  font-family: 'Italiana', 'Didot', serif;
+  font-weight: 400;
+  font-size: 1.1em;
+  line-height: 1.05;
+  letter-spacing: 0.01em;
+  color: #a3a5a8;
 }
 
+/* السطر الثاني: Prata الحاد بوزنه الوحيد 400 */
 .headline-strong {
+  font-family: 'Prata', 'Didot', serif;
+  font-weight: 400;
+  line-height: 1.14;
+  letter-spacing: -0.01em;
+  margin-top: 0.05em;
   color: #111113;
 }
 
@@ -201,8 +209,9 @@ a {
 }
 
 .logo-item:nth-child(4n) {
-  font-family: 'Bodoni Moda', serif;
-  font-size: 15px;
+  font-family: 'Prata', serif;
+  font-weight: 400;
+  font-size: 14px;
 }
 
 /* ---------- جوال ---------- */
@@ -273,8 +282,7 @@ a {
   }
 
   .headline {
-    font-size: clamp(28px, 9vw, 42px);
-    line-height: 1.12;
+    font-size: clamp(26px, 8.6vw, 40px);
   }
 
   .subtext {
