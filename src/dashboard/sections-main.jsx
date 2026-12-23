@@ -714,12 +714,12 @@ export function LatestSection({ ctx }) {
           <Icon name="zap" className="dash-icon dash-icon-sm" /> Protect a file
         </InternalLink>
       </SectionHead>
+      {confirmElement}
 
       <Card index={1} className="toolbar-card">
         <div className="toolbar">
           <label className="search-box">
             <Icon name="search" className="dash-icon dash-icon-sm" />
-      {confirmElement}
             <input
               type="search"
               placeholder="Search files…"

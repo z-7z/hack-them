@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 
 // ============================================================
 // Zeox custom controls — لا قوائم متصفح أصلية أبدًا
@@ -164,12 +165,20 @@ export function useConfirm() {
   useEffect(() => {
     if (!state) return undefined;
     confirmBtnRef.current?.focus();
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const onKey = (event) => { if (event.key === 'Escape') settle(false); };
     document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener('keydown', onKey);
+    };
   }, [state, settle]);
 
-  const element = state ? (
+  // Portal إلى body ضروري: المودال كان داخل بطاقة overflow:hidden
+  // بأنميشن transform، فصارت position:fixed محصورة داخل البطاقة
+  // وظهرت الخلفية مستطيلًا مقصوصًا بدل تغطية الشاشة كاملة.
+  const element = state ? createPortal(
     <div className="zx-modal-backdrop" role="presentation" onPointerDown={(e) => { if (e.target === e.currentTarget) settle(false); }}>
       <div className="zx-modal" role="alertdialog" aria-modal="true" aria-labelledby="zx-modal-title" aria-describedby="zx-modal-body">
         <h2 id="zx-modal-title">{state.title}</h2>
@@ -183,7 +192,8 @@ export function useConfirm() {
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   ) : null;
 
   return [element, ask];
