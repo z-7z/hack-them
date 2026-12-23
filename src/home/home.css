@@ -29,11 +29,12 @@
 
 /* ---------- شريط علوي لاصق للرئيسية ---------- */
 .nav-home {
-  position: sticky;
+  position: fixed;
   top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
   z-index: 30;
   width: min(1120px, calc(100% - 32px));
-  margin-inline: auto;
   padding: 12px 18px;
   border: 1px solid var(--card-border);
   border-radius: 999px;
@@ -487,14 +488,14 @@
 .hero-globe {
   position: relative;
   z-index: 2;
-  width: min(1240px, calc(100% - 32px));
-  margin: clamp(14px, 2.6vh, 28px) auto 0;
-  min-height: min(760px, calc(100dvh - 120px));
+  width: 100%;
+  margin: 0;
+  min-height: 100dvh;
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border-radius: 28px;
-  border: 1px solid rgba(147, 183, 255, 0.18);
+  border-radius: 0;
+  border: none;
   color: #f4f7ff;
   background:
     radial-gradient(90% 70% at 88% -10%, rgba(64, 128, 255, 0.55), transparent 55%),
@@ -518,7 +519,7 @@
   display: flex;
   justify-content: space-between;
   gap: 18px;
-  padding: clamp(20px, 3.4vw, 36px) clamp(22px, 4vw, 48px) 0;
+  padding: clamp(96px, 13vh, 128px) clamp(22px, 4vw, 48px) 0;
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.18em;
@@ -621,17 +622,22 @@
 
 @media (max-width: 760px) {
   .hero-globe {
-    width: calc(100% - 16px);
-    min-height: calc(100dvh - 150px);
-    border-radius: 24px;
+    width: 100%;
+    min-height: 100dvh;
+    border-radius: 0;
   }
+  .hero-globe-meta { padding-top: 138px; }
   .hero-globe-meta-right { display: none; }
   .hero-globe-bottom {
     grid-template-columns: 1fr;
-    gap: 26px;
-    padding-top: clamp(150px, 30vh, 240px);
+    gap: 18px;
+    padding-top: clamp(56px, 10vh, 90px);
+    padding-bottom: 20px;
   }
-  .hero-globe-title { font-size: clamp(38px, 11vw, 52px); }
+  .hero-globe-title { font-size: clamp(36px, 10.5vw, 48px); }
+  .hero-globe-sub { margin-top: 14px; }
+  .hero-globe-actions { margin-top: 16px; }
+  .hero-supporters { padding-top: 14px; padding-bottom: 18px; }
   .hero-globe-actions .btn { flex: 1 1 100%; justify-content: center; }
   .hero-supporters { gap: 12px 26px; }
 }
