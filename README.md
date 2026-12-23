@@ -65,11 +65,15 @@ npm run preview  # معاينة البناء
 3. **الجداول:** `profiles` و`protected_files` و`api_keys` مع RLS
    وسياسات ملكية (`auth.uid()`)، وTrigger ينشئ بروفايلًا تلقائيًا عند
    التسجيل — انظر `supabase/migrations/20261223194956_website_auth_tables.sql`.
-4. **المتبقي على المضيف:** ضع في متغيرات بيئة الاستضافة (ومحليًا في
-   `.env` من `.env.example`) من Project Settings → API:
+4. **متغيرات البيئة في ملف `.env`:** القيم موضوعة في ملف `.env` المرفوع
+   مع المستودع حتى يقرأها Vite/Vercel وقت البناء تلقائيًا — لا حاجة
+   لإضافتها كـVariables في لوحة Vercel:
    - `VITE_SUPABASE_URL`
-   - `VITE_SUPABASE_ANON_KEY` (المفتاح العام publishable/anon فقط)
-   ثم أعد البناء/النشر حتى تُبنى القيم داخل الواجهة.
+   - `VITE_SUPABASE_ANON_KEY` (المفتاح العام publishable فقط)
+
+   ⚠️ `.env` صار داخل GitHub، لذلك ممنوع منعًا باتًا وضع
+   `service_role` أو أي مفتاح سري فيه — المفتاح العام آمن لأنه مصمم
+   للنشر داخل حزمة المتصفح أصلًا، مع حماية البيانات بـRLS.
 
 > لا تضع مفاتيح سرية (service role) في متغيرات الواجهة أبدًا —
 > مفتاح `anon` فقط، مع تفعيل Row Level Security على الجداول.
