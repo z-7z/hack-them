@@ -20,6 +20,17 @@
   --toggle-bg: rgba(255, 255, 255, 0.85);
   --panel-bg: rgba(255, 255, 255, 0.82);
   --panel-shadow: 0 1px 2px rgba(16, 17, 19, 0.04);
+  /* بطاقات زجاجية بلا حواف بلمعة وردي وسماوي مثل زر Open Dashboard */
+  --glass-bg: rgba(255, 255, 255, 0.52);
+  --glass-shine:
+    radial-gradient(120% 90% at 0% 0%, rgba(244, 114, 182, 0.22), transparent 55%),
+    radial-gradient(120% 90% at 100% 100%, rgba(56, 189, 248, 0.22), transparent 55%),
+    linear-gradient(135deg, rgba(255, 255, 255, 0.4), transparent 45%);
+  --glass-shine-hover:
+    radial-gradient(120% 90% at 0% 0%, rgba(244, 114, 182, 0.34), transparent 58%),
+    radial-gradient(120% 90% at 100% 100%, rgba(56, 189, 248, 0.34), transparent 58%),
+    linear-gradient(135deg, rgba(255, 255, 255, 0.45), transparent 45%);
+  --glass-soft: rgba(255, 255, 255, 0.42);
   --input-bg: rgba(255, 255, 255, 0.9);
   --error: #b3261e;
   --success: #137333;
@@ -46,6 +57,17 @@
   --toggle-bg: rgba(255, 255, 255, 0.06);
   --panel-bg: rgba(23, 24, 28, 0.82);
   --panel-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+  /* بطاقات زجاجية بلا حواف بلمعة وردي وسماوي مثل زر Open Dashboard */
+  --glass-bg: rgba(255, 255, 255, 0.055);
+  --glass-shine:
+    radial-gradient(120% 90% at 0% 0%, rgba(244, 114, 182, 0.17), transparent 55%),
+    radial-gradient(120% 90% at 100% 100%, rgba(56, 189, 248, 0.17), transparent 55%),
+    linear-gradient(135deg, rgba(255, 255, 255, 0.07), transparent 45%);
+  --glass-shine-hover:
+    radial-gradient(120% 90% at 0% 0%, rgba(244, 114, 182, 0.28), transparent 58%),
+    radial-gradient(120% 90% at 100% 100%, rgba(56, 189, 248, 0.28), transparent 58%),
+    linear-gradient(135deg, rgba(255, 255, 255, 0.09), transparent 45%);
+  --glass-soft: rgba(255, 255, 255, 0.07);
   --input-bg: rgba(255, 255, 255, 0.05);
   --error: #f2b8b5;
   --success: #a8dab5;
@@ -539,15 +561,37 @@ a {
 }
 
 .auth-card {
+  position: relative;
+  overflow: hidden;
   margin-top: 20px;
   width: min(400px, 100%);
   padding: 22px 26px 16px;
-  border: 1px solid var(--border);
-  border-radius: 16px;
-  background: var(--badge-bg);
+  border: none;
+  border-radius: 20px;
+  background-image: var(--glass-shine);
+  background-color: var(--glass-bg);
+  backdrop-filter: blur(16px) saturate(1.5);
+  -webkit-backdrop-filter: blur(16px) saturate(1.5);
   box-shadow: none;
   text-align: left;
-  transition: background-color 0.35s ease, border-color 0.35s ease;
+  transition: background-color 0.35s ease;
+}
+
+.auth-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: var(--glass-shine-hover);
+  opacity: 0;
+  transition: opacity 0.35s ease;
+}
+
+@media (hover: hover) {
+  .auth-card:hover::after {
+    opacity: 1;
+  }
 }
 
 .btn-auth {
