@@ -207,26 +207,105 @@ a {
 
 /* ---------- جوال ---------- */
 @media (max-width: 760px) {
+  body {
+    overflow-x: hidden;
+  }
+
+  .page {
+    padding: 8px;
+  }
+
+  .card {
+    min-height: calc(100dvh - 16px);
+    border-radius: 18px;
+  }
+
+  /* صف أول: العلامة يسارًا وزر التسجيل يمينًا،
+     وروابط التنقل كلها في صف ثانٍ وسطي */
   .nav {
-    gap: 16px;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    column-gap: 12px;
+    row-gap: 2px;
+    padding: 14px 18px 0;
+    font-size: 12.5px;
+  }
+
+  .brand {
+    order: 1;
+    min-height: 44px;
+    font-size: 15px;
+  }
+
+  .nav .btn-small {
+    order: 2;
+    min-height: 40px;
+    padding: 10px 18px;
+    font-size: 12.5px;
+  }
+
+  .nav-links {
+    order: 3;
+    flex-basis: 100%;
+    justify-content: safe center;
+    gap: clamp(8px, 2.8vw, 20px);
+    overflow-x: auto;
+    scrollbar-width: none;
+    font-size: 12px;
+  }
+
+  .nav-links::-webkit-scrollbar {
+    display: none;
+  }
+
+  .nav-links a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 10px 2px;
+    white-space: nowrap;
+  }
+
+  /* المحتوى متمركز عموديًا بدل فراغ ميت أسفل الزر */
+  .hero {
+    justify-content: center;
+    padding: 24px 20px 4vh;
+  }
+
+  .headline {
+    font-size: clamp(28px, 9vw, 42px);
+    line-height: 1.12;
+  }
+
+  .subtext {
+    margin-top: 16px;
+    max-width: 300px;
+    font-size: 14px;
+    line-height: 1.6;
+  }
+
+  .btn-cta {
+    min-height: 48px;
+    margin-top: 24px;
+    padding: 14px 34px;
+    font-size: 14px;
+  }
+
+  /* كل الشعارات في شبكة 4 أعمدة مرتبة، دون إخفاء أي منها */
+  .logos {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 16px 8px;
+    padding: 8px 18px 24px;
+    text-align: center;
+  }
+
+  .logo-item {
     font-size: 11.5px;
   }
 
-  .nav-links a:nth-child(n + 4) {
-    display: none;
-  }
-
-  .hero {
-    padding-top: clamp(40px, 9vh, 80px);
-  }
-
-  .logos {
-    justify-content: center;
-    gap: 14px 20px;
-  }
-
-  .logo-item:nth-child(n + 5) {
-    display: none;
+  .logo-item:nth-child(4n) {
+    font-size: 13px;
   }
 }
 

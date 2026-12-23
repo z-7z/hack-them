@@ -47,6 +47,7 @@ export default function PixelCanvas() {
     const mouse = { x: -9999, y: -9999, strength: 0 };
 
     const buildMask = () => {
+      const mobile = width < 720;
       mask = new Float32Array(cols * rows);
       for (let r = 0; r < rows; r += 1) {
         const v = (r + 0.5) / rows;
@@ -54,22 +55,28 @@ export default function PixelCanvas() {
           const u = (c + 0.5) / cols;
           const side = Math.abs(u - 0.5) * 2; // 0 منتصف، 1 حافة
           // كثافة الجوانب: تتصاعد من بعد الثلث الأوسط نحو الحواف
+          // على الجوال تبدأ أبعد عن المنتصف حتى لا تزحم النص
           const sideDensity =
-            smoothstep(width < 720 ? 0.45 : 0.3, 1.0, side) * 0.95;
+            smoothstep(mobile ? 0.58 : 0.3, 1.0, side) * 0.95;
           // كثافة الأسفل: شريط سفلي يرتفع تدريجيًا
           const bottomDensity =
             smoothstep(0.58, 1.02, v) * (0.3 + 0.6 * side) * 0.9;
-          // لمسة خفيفة في الزوايا العلوية
+          // لمسة خفيفة في الزوايا العلوية، أخف على الجوال
+          // حتى يبقى الشريط العلوي نظيفًا
           const topDensity =
-            smoothstep(0.22, 0.0, v) * smoothstep(0.55, 1.0, side) * 0.35;
+            smoothstep(0.22, 0.0, v) *
+            smoothstep(0.55, 1.0, side) *
+            (mobile ? 0.16 : 0.35);
           let m = Math.max(sideDensity, bottomDensity, topDensity);
-          // منطقة نظيفة بيضاوية حول العنوان والزر
-          const ex = (u - 0.5) / (width < 720 ? 0.47 : 0.31);
-          const ey = (v - 0.44) / (width < 720 ? 0.27 : 0.32);
+          // منطقة نظيفة بيضاوية حول العنوان والزر، أوسع على الجوال
+          const ex = (u - 0.5) / (mobile ? 0.54 : 0.31);
+          const ey = (v - (mobile ? 0.42 : 0.44)) / (mobile ? 0.3 : 0.32);
           const centerFade = smoothstep(0.72, 1.28, Math.hypot(ex, ey));
           m *= 0.04 + 0.96 * centerFade;
           // تخفيف أقصى أسفل البطاقة حتى تبقى الشعارات مقروءة
           m *= 1 - 0.42 * smoothstep(0.88, 1.0, v);
+          // كثافة إجمالية أخف على الجوال
+          if (mobile) m *= 0.72;
           mask[r * cols + c] = m;
         }
       }
@@ -77,10 +84,11 @@ export default function PixelCanvas() {
 
     const resize = () => {
       const rect = canvas.parentElement.getBoundingClientRect();
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
       width = rect.width;
       height = rect.height;
-      cell = width < 720 ? 7 : 8;
+      // بكسل أصغر ودقة رسم أخف على الجوال للأداء
+      const dpr = Math.min(window.devicePixelRatio || 1, width < 720 ? 1.75 : 2);
+      cell = width < 720 ? 6 : 8;
       cols = Math.ceil(width / cell);
       rows = Math.ceil(height / cell);
       canvas.width = Math.round(width * dpr);
