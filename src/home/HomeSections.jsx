@@ -121,7 +121,7 @@ const LANGUAGE_DETAILS = {
     points: ['.lua files, auto-detected', 'Same protection options', 'Saved to Latest with status'],
   },
   luajit: {
-    text: 'LuaJIT support is in the works. The dashboard already reserves its place — it unlocks here the day the engine lands.',
+    text: 'LuaJIT engine is ready — protect .lua files for the LuaJIT runtime with the same strengths and Anti-Tamper.',
     points: ['Engine in development', 'Same strengths planned', 'No action needed from you'],
   },
 };
@@ -146,7 +146,7 @@ const STEPS = [
 
 const FAQS = [
   ['Which languages does Zeox support?',
-   'Luau (.luau) and Lua (.lua) are available now, with automatic detection from the file extension. LuaJIT support is coming soon and already has its place reserved in the dashboard.'],
+   'Luau (.luau) and Lua (.lua) are available now, with automatic detection from the file extension. LuaJIT is ready in the dashboard too — pick it when your runtime is LuaJIT.'],
   ['What is the difference between strengths?',
    'Maximum turns everything on — VM virtualization, Anti-Tamper, string encryption and a random VM build — for the hardest output to reverse. Normal balances size and safety for everyday scripts. Minimum keeps output smallest with light protection for utilities and loaders.'],
   ['Is my source code stored?',
@@ -182,7 +182,7 @@ export default function HomeSections({ navigate, user }) {
             <div className="mini-stats">
               <span><strong><CountUp value={128} /></strong>files protected</span>
               <span><strong><CountUp value={96} suffix="%" /></strong>success rate</span>
-              <span><strong>Luau · Lua</strong>languages live</span>
+              <span><strong>Luau · Lua · LuaJIT</strong>languages live</span>
             </div>
             <div className="mini-bars" aria-hidden="true">
               {[42, 68, 50, 84, 60, 96, 74, 88, 56, 100, 70, 92, 64, 80].map((height, index) => (
@@ -239,8 +239,8 @@ export default function HomeSections({ navigate, user }) {
       {/* Languages */}
       <HomeSectionHead
         id="languages" eyebrow="Languages"
-        muted="Two" strong="Languages."
-        sub="Luau and Lua today — LuaJIT is coming soon."
+        muted="Three" strong="Languages."
+        sub="Luau, Lua and LuaJIT — pick the runtime you ship to."
       />
       <div className="language-grid">
         {LANGUAGES.map((lang, index) => (
@@ -286,7 +286,7 @@ export default function HomeSections({ navigate, user }) {
           <p className="card-text">
             Real per-user statistics from your account: files protected, this month against your
             plan limit, success rate, protected size, activity over 7 or 30 days and your
-            Luau/Lua mix — plus recent builds with live status.
+            Luau/Lua/LuaJIT mix — plus recent builds with live status.
           </p>
           <PointList points={['Activity chart and plan usage', 'Latest files, searchable and filterable', 'Settings synced across devices']} />
           <InternalLink to={dashTarget} navigate={navigate} className="btn btn-dark btn-small dash-cta">
@@ -355,7 +355,7 @@ export default function HomeSections({ navigate, user }) {
           <span className="headline-strong">Files Today.</span>
         </h2>
         <p className="section-sub final-cta-sub">
-          Join Zeox, open the dashboard, and protect your first Luau or Lua file in minutes.
+          Join Zeox, open the dashboard, and protect your first Luau, Lua or LuaJIT file in minutes.
           Free plan included — 100 files a month, no card required.
         </p>
         <div className="final-cta-actions">

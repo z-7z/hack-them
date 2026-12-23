@@ -5,11 +5,11 @@
 // باستعلامات حقيقية دون تغيير واجهات الأقسام.
 // ============================================================
 
-// اللغات المتاحة فعليًا في المحرك: Luau وLua. LuaJIT قريبًا (Coming Soon).
+// اللغات المتاحة فعليًا في المحرك: Luau وLua وLuaJIT.
 export const LANGUAGES = [
   { id: 'luau', label: 'Luau', ext: '.luau' },
   { id: 'lua', label: 'Lua', ext: '.lua' },
-  { id: 'luajit', label: 'LuaJIT', ext: '.lua', comingSoon: true },
+  { id: 'luajit', label: 'LuaJIT', ext: '.lua' },
 ];
 
 export const AVAILABLE_LANGUAGES = LANGUAGES.filter((lang) => !lang.comingSoon);
@@ -110,7 +110,7 @@ export const UPDATES = [
     changes: [
       'Lua (.lua) pipeline added alongside Luau',
       'Automatic language detection from file extension',
-      'LuaJIT support is coming soon',
+      'LuaJIT support is ready',
     ],
   },
   {
@@ -151,12 +151,12 @@ export const DOCS = [
   {
     id: 'uploading',
     title: 'Uploading a file',
-    body: 'Drag & drop or click to browse. Zeox reads the file name, size and extension and detects Luau (.luau) or Lua (.lua) automatically; unsupported types are rejected with a clear message and LuaJIT is coming soon. Plan limits are checked before upload: Free allows 100 files a month up to 5 MB each, Pro 1,000 files up to 25 MB, Team 5,000 files up to 100 MB.',
+    body: 'Drag & drop or click to browse. Zeox reads the file name, size and extension and detects Luau (.luau), Lua (.lua) or LuaJIT (.lua) automatically; unsupported types are rejected with a clear message and LuaJIT is ready. Plan limits are checked before upload: Free allows 100 files a month up to 5 MB each, Pro 1,000 files up to 25 MB, Team 5,000 files up to 100 MB.',
   },
   {
     id: 'languages',
     title: 'Supported languages',
-    body: 'Luau (.luau) and Lua (.lua) are available now; LuaJIT is coming soon. Luau output runs in modern executors and Luau runtimes.'
+    body: 'Luau (.luau) and Lua (.lua) are available now; LuaJIT is ready. Luau output runs in modern executors and Luau runtimes.'
   },
   {
     id: 'strength',

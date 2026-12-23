@@ -29,8 +29,8 @@ export function AboutSection({ ctx }) {
     },
     {
       icon: 'layers',
-      title: 'Luau & Lua',
-      text: 'Luau and Lua protected from one dashboard with the same strengths, options and history — LuaJIT is coming soon.',
+      title: 'Luau, Lua & LuaJIT',
+      text: 'Luau, Lua and LuaJIT protected from one dashboard with the same strengths, options and history.',
     },
   ];
   return (
@@ -467,7 +467,7 @@ const PLANS = [
     name: 'Free',
     price: '$0',
     period: 'forever',
-    features: [`${PLAN.monthlyLimit} files / month`, `Up to ${PLAN.maxFileMb} MB per file`, 'Luau & Lua protection', 'Maximum strength included', 'Anti-Tamper & VM options', 'Agent access', 'Community support'],
+    features: [`${PLAN.monthlyLimit} files / month`, `Up to ${PLAN.maxFileMb} MB per file`, 'Luau, Lua & LuaJIT protection', 'Maximum strength included', 'Anti-Tamper & VM options', 'Agent access', 'Community support'],
     current: true,
   },
   {

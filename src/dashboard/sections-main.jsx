@@ -67,7 +67,7 @@ export function OverviewSection({ ctx }) {
 
   const queued = files.filter((file) => file.status === 'queued' || file.status === 'processing').length;
   const statCards = [
-    { icon: 'protection', label: 'Files protected', value: files.length, suffix: '', hint: 'All time, across Luau & Lua', detail: `${stats.success} completed · ${queued} in queue` },
+    { icon: 'protection', label: 'Files protected', value: files.length, suffix: '', hint: 'All time, across all languages', detail: `${stats.success} completed · ${queued} in queue` },
     { icon: 'chart', label: 'This month', value: stats.thisMonth.length, suffix: '', hint: `of ${plan.monthlyLimit} on ${plan.name}`, detail: `${Math.max(0, plan.monthlyLimit - stats.thisMonth.length)} builds remaining` },
     { icon: 'check', label: 'Success rate', value: successRate, suffix: '%', decimals: 0, hint: `${stats.failed} failed builds`, detail: files.length ? `${stats.success} of ${files.length} builds protected` : 'No builds yet' },
     { icon: 'layers', label: 'Protected size', value: stats.totalBytes / (1024 * 1024), suffix: ' MB', decimals: 1, hint: 'Total source size', detail: `Up to ${plan.maxFileMb} MB per file on ${plan.name}` },
@@ -124,7 +124,7 @@ export function OverviewSection({ ctx }) {
             <Icon name="file" />
           </span>
           <h2>No protected files yet</h2>
-          <p>Protect your first Luau or Lua file — it will appear here with your real activity and usage.</p>
+          <p>Protect your first Luau, Lua or LuaJIT file — it will appear here with your real activity and usage.</p>
           <InternalLink to="/dashboard/protection" navigate={navigate} className="btn btn-dark btn-small">
             Protect a file
           </InternalLink>
@@ -435,7 +435,7 @@ export function ProtectionSection({ ctx }) {
       setFile(null);
       setNotice({
         type: 'error',
-        text: `Unsupported file type: "${picked.name}". Zeox currently protects Luau (.luau) and Lua (.lua) files. LuaJIT is coming soon.`,
+        text: `Unsupported file type: "${picked.name}". Zeox currently protects Luau (.luau) and Lua (.lua) files. LuaJIT is ready.`,
       });
       return;
     }
@@ -478,7 +478,7 @@ export function ProtectionSection({ ctx }) {
         sub="Drop a file, choose language and strength. The engine connects via api.zeox.xyz."
       />
       <ol className="protect-steps" aria-label="Protection steps">
-        <li><span>1</span><strong>Upload</strong><small>Luau (.luau) or Lua (.lua)</small></li>
+        <li><span>1</span><strong>Upload</strong><small>Luau (.luau), Lua (.lua) or LuaJIT (.lua)</small></li>
         <li><span>2</span><strong>Configure</strong><small>Language, strength &amp; options</small></li>
         <li><span>3</span><strong>Queue &amp; download</strong><small>Track status in Latest</small></li>
       </ol>
@@ -521,7 +521,7 @@ export function ProtectionSection({ ctx }) {
               <>
                 <p className="dropzone-title">Drag &amp; drop your file</p>
                 <p className="dropzone-sub">
-                  Luau (.luau) or Lua (.lua) — up to {plan.maxFileMb} MB on {plan.name}. LuaJIT is coming soon.
+                  Luau (.luau), Lua (.lua) or LuaJIT (.lua) — up to {plan.maxFileMb} MB on {plan.name}. LuaJIT is ready.
                 </p>
                 <button
                   type="button"
@@ -733,7 +733,7 @@ export function LatestSection({ ctx }) {
             value={languageFilter}
             onChange={setLanguageFilter}
             options={[
-              { value: 'all', label: 'All languages', desc: 'Luau and Lua together' },
+              { value: 'all', label: 'All languages', desc: 'Luau, Lua and LuaJIT together' },
               ...AVAILABLE_LANGUAGES.map((lang) => ({ value: lang.id, label: lang.label, desc: `${lang.ext} files only`, icon: lang.ext.replace('.', '') })),
             ]}
           />

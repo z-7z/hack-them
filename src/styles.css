@@ -950,3 +950,17 @@ a {
   .zx-dropdown-menu, .zx-modal, .zx-modal-backdrop { animation: none; }
   .zx-dropdown-chevron { transition: none; }
 }
+
+/* قوائم منسدلة مخصصة على الجوال: عرض مناسب ونص غير ملتف */
+@media (max-width: 860px) {
+  .zx-dropdown-menu {
+    left: 0;
+    right: auto;
+    width: max(100%, min(264px, calc(100vw - 32px)));
+    max-width: calc(100vw - 32px);
+  }
+  .zx-dropdown-label, .zx-dropdown-desc { white-space: normal; overflow-wrap: break-word; }
+  /* القائمة في العمود الأيمن تتمدد يسارًا حتى لا تخرج من الشاشة */
+  .toolbar > .zx-dropdown:nth-child(3) .zx-dropdown-menu { left: auto; right: 0; }
+  [data-tip]::after { display: none; }
+}

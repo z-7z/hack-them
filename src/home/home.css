@@ -13,7 +13,7 @@
   display: flex;
   flex-direction: column;
   min-height: 0;
-  animation: pageIn 0.5s cubic-bezier(0.22, 0.9, 0.3, 1) both;
+  animation: pageIn 0.5s cubic-bezier(0.22, 0.9, 0.3, 1) backwards;
 }
 
 @keyframes pageIn {
@@ -23,7 +23,7 @@
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: none;
   }
 }
 
@@ -392,4 +392,89 @@
   .hero-preview-side { display: none; }
   .mini-stats { grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
   .mini-stats strong { font-size: 21px; }
+}
+
+/* ============================================================
+   Cards بروح صورة Lotus: تدرج ضبابي ملون أعلى البطاقة
+   ينساب إلى أسود، عنوان serif، وزر أبيض عريض. بلا 3D.
+   ============================================================ */
+.reveal-card:not(.hero-preview) {
+  border: none;
+  border-radius: 28px;
+  color: #f7f5f2;
+  padding: 26px;
+  background:
+    radial-gradient(115% 62% at 50% -12%, rgba(124, 93, 250, 0.62), transparent 56%),
+    radial-gradient(85% 55% at 4% -4%, rgba(255, 190, 196, 0.55), transparent 56%),
+    radial-gradient(85% 55% at 96% -4%, rgba(168, 216, 255, 0.5), transparent 56%),
+    radial-gradient(70% 42% at 50% 6%, rgba(255, 238, 205, 0.38), transparent 60%),
+    linear-gradient(180deg, #97919f 0%, #454052 30%, #100f14 56%, #050506 100%);
+}
+.reveal-card:not(.hero-preview):hover { background-color: #050506; }
+.feature-card, .strength-card, .language-card, .step-card, .preview-card, .update-card { min-height: 330px; }
+.reveal-card .card-title,
+.reveal-card .card-head h3 {
+  font-family: 'Prata', 'Didot', serif;
+  font-weight: 400;
+  font-size: clamp(23px, 2.2vw, 29px);
+  line-height: 1.22;
+  color: #ffffff;
+}
+.reveal-card .card-text { color: rgba(247, 245, 242, 0.72); }
+.reveal-card .point-list li { color: rgba(247, 245, 242, 0.82); }
+.reveal-card .point-list .dash-icon { color: #ffffff; }
+.reveal-card .stat-icon {
+  width: 46px; height: 46px; border-radius: 15px;
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+.reveal-card .chip, .reveal-card .coming-soon-badge, .reveal-card .version-pill {
+  background: rgba(255, 255, 255, 0.2);
+  color: #ffffff;
+  border: none;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+.reveal-card .timeline-meta time { color: rgba(247, 245, 242, 0.62); }
+.reveal-card .language-ext { font-size: 40px; color: #ffffff; }
+.language-card-soon { opacity: 1; }
+.language-card-soon .language-ext, .language-card-soon .card-title { color: rgba(255,255,255,0.78); }
+.reveal-card .step-number { color: rgba(255, 255, 255, 0.34); opacity: 1; }
+.reveal-card .text-link { color: #ffffff; margin-top: auto; padding-top: 18px; }
+.preview-card .btn, .final-cta .btn-dark {
+  width: 100%;
+  justify-content: center;
+  min-height: 52px;
+  border-radius: 17px;
+  background: #ffffff;
+  color: #0b0b0d;
+  border: none;
+}
+.final-cta .btn { width: auto; min-width: 210px; }
+.reveal-card .btn-light {
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  border: none;
+  border-radius: 17px;
+}
+.final-cta .section-sub { color: rgba(247, 245, 242, 0.72); }
+.final-cta .headline-muted { color: rgba(247, 245, 242, 0.55); }
+.final-cta .headline-strong { color: #ffffff; }
+.final-cta .section-eyebrow { background: rgba(255,255,255,0.18); color: #fff; border: none; }
+.reveal-card .mini-msg { background: rgba(255,255,255,0.12); color: #f7f5f2; }
+.reveal-card .mini-msg-user { background: #ffffff; color: #0b0b0d; }
+.reveal-card .agent-chips span { background: rgba(255,255,255,0.13); color: rgba(247,245,242,0.88); }
+.faq-card .faq-list details { border-color: rgba(255,255,255,0.14); }
+.faq-card .faq-list summary { color: #ffffff; }
+.faq-card .faq-list p { color: rgba(247,245,242,0.72); }
+.hero-preview { border-radius: 28px; }
+@media (max-width: 680px) {
+  .reveal-card:not(.hero-preview) { padding: 22px; border-radius: 26px; }
+  .feature-card, .strength-card, .language-card, .step-card, .preview-card, .update-card { min-height: 0; }
+  .final-cta .btn { width: 100%; }
+}
+@media (max-width: 680px) {
+  .hero-trust { display: grid; grid-template-columns: 1fr 1fr; gap: 18px 12px; }
 }

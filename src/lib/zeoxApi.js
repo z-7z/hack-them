@@ -58,7 +58,7 @@ export async function fetchUserSettings(userId) {
   if (error) throw error;
   if (!data) return null;
   return {
-    defaultLanguage: data.default_language === 'lua' ? 'lua' : 'luau',
+    defaultLanguage: ['lua','luajit'].includes(data.default_language) ? data.default_language : 'luau',
     defaultStrength: dbToStrengthLabel(data.default_strength),
     theme: data.theme === 'dark' || data.theme === 'light' ? data.theme : null,
     notifications: data.notifications !== false,
@@ -72,7 +72,7 @@ export async function saveUserSettings(userId, ui) {
   const client = requireClient();
   const row = {
     user_id: userId,
-    default_language: ui.defaultLanguage === 'lua' ? 'lua' : 'luau',
+    default_language: ['lua','luajit'].includes(ui.defaultLanguage) ? ui.defaultLanguage : 'luau',
     default_strength: strengthToDb(ui.defaultStrength),
     theme: ui.theme === 'dark' || ui.theme === 'light' ? ui.theme : null,
     notifications: ui.notifications !== false,

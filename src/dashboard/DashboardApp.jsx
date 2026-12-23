@@ -297,7 +297,7 @@ export default function DashboardApp({ route, navigate, theme, setTheme, toggleT
                 {section.id === 'latest' && files.length ? (
                   <span className="nav-pill nav-count">{files.length}</span>
                 ) : null}
-                {section.id === 'protection' ? <span className="nav-pill nav-live">Luau · Lua</span> : null}
+                {section.id === 'protection' ? <span className="nav-pill nav-live">Luau · Lua · LuaJIT</span> : null}
               </InternalLink>
               </Fragment>
             ),

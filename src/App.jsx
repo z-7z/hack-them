@@ -67,7 +67,7 @@ function SiteFooter({ navigate }) {
       <div className="footer-grid">
         <div className="footer-brand">
           <Brand navigate={navigate} />
-          <p>Obfuscator Files for Luau and Lua — VM virtualization, Anti-Tamper and an in-site Agent, with LuaJIT coming soon.</p>
+          <p>Obfuscator Files for Luau, Lua and LuaJIT — VM virtualization, Anti-Tamper and an in-site Agent.</p>
           <span className="powered-badge">
             <DiscordIcon className="discord-icon" />
             {content.poweredByLabel}
@@ -88,7 +88,7 @@ function SiteFooter({ navigate }) {
       </div>
       <div className="footer-bottom">
         <span>© {new Date().getFullYear()} Zeox — Obfuscator Files.</span>
-        <span>Luau · Lua · LuaJIT coming soon</span>
+        <span>Luau · Lua · LuaJIT · LuaJIT</span>
       </div>
     </footer>
   );
@@ -124,7 +124,7 @@ function HomePage({ theme, toggleTheme, navigate, user }) {
       </header>
 
       <div className="hero hero-home">
-        <span className="hero-eyebrow"><span className="hero-dot" /> Luau &amp; Lua protection · LuaJIT coming soon</span>
+        <span className="hero-eyebrow"><span className="hero-dot" /> Luau, Lua &amp; LuaJIT protection</span>
         <h1 className="headline">
           <span className="headline-muted">{content.headlineMuted}</span>
           <span className="headline-strong">{content.headlineStrong}</span>
@@ -311,7 +311,7 @@ function LoginPage({ theme, toggleTheme, navigate }) {
         <aside className="auth-benefits" aria-label="What you get with Zeox">
           <h2>One dashboard for every protected file.</h2>
           <ul>
-            <li><strong>Protect Luau &amp; Lua</strong><span>VM virtualization, Anti-Tamper and string encryption with Maximum, Normal or Minimum strength.</span></li>
+            <li><strong>Protect Luau, Lua &amp; LuaJIT</strong><span>VM virtualization, Anti-Tamper and string encryption with Maximum, Normal or Minimum strength.</span></li>
             <li><strong>Track every build</strong><span>Latest files, activity, plan usage and language mix — saved to your account.</span></li>
             <li><strong>Ask the Agent</strong><span>Edit a script, explain protection, or protect a file without leaving Zeox.</span></li>
           </ul>

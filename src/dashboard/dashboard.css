@@ -231,7 +231,7 @@ summary:focus-visible {
   width: min(1280px, 100%);
   margin-inline: auto;
   padding: clamp(24px, 4vh, 42px) clamp(18px, 3.4vw, 44px) clamp(30px, 5vh, 54px);
-  animation: sectionIn 0.45s ease both;
+  animation: sectionIn 0.45s ease backwards;
 }
 
 @keyframes sectionIn {
@@ -241,7 +241,7 @@ summary:focus-visible {
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: none;
   }
 }
 
@@ -1986,4 +1986,145 @@ button.chip-soon:hover {
 
 @media (prefers-reduced-motion: reduce) {
   .dash-tab-icon { transition: none; }
+}
+
+/* ============================================================
+   روح صورة Lotus في الداشبورد + Tabs Bar أسود عائم
+   بطاقات البيانات: ضبابية ملونة خفيفة أعلىها تنساب لسطح
+   الثيم حتى تبقى البيانات مقروءة؛ وبطاقات الإحصاء والخطة
+   والإجراءات السريعة تأخذ البطاقة السوداء الكاملة.
+   ============================================================ */
+.dash-card {
+  border-radius: 26px;
+  background:
+    radial-gradient(90% 130px at 50% -40px, rgba(124, 93, 250, 0.20), transparent 65%),
+    radial-gradient(60% 110px at 2% -30px, rgba(255, 190, 196, 0.20), transparent 65%),
+    radial-gradient(60% 110px at 98% -30px, rgba(168, 216, 255, 0.18), transparent 65%),
+    var(--surface-card);
+}
+@media (hover: hover) {
+  .dash-card:hover {
+    background:
+      radial-gradient(90% 130px at 50% -40px, rgba(124, 93, 250, 0.26), transparent 65%),
+      radial-gradient(60% 110px at 2% -30px, rgba(255, 190, 196, 0.24), transparent 65%),
+      radial-gradient(60% 110px at 98% -30px, rgba(168, 216, 255, 0.22), transparent 65%),
+      var(--surface-hover);
+  }
+}
+.dash-card .card-head h2, .dash-card .card-title {
+  font-family: 'Prata', 'Didot', serif;
+  font-weight: 400;
+  font-size: 19px;
+  letter-spacing: 0;
+}
+/* البطاقة السوداء الكاملة حيث يناسب الحجم والمحتوى */
+.stat-card, .quick-card, .plan-card {
+  border: none;
+  color: #f7f5f2;
+  background:
+    radial-gradient(115% 70% at 50% -18%, rgba(124, 93, 250, 0.58), transparent 56%),
+    radial-gradient(85% 60% at 4% -8%, rgba(255, 190, 196, 0.5), transparent 56%),
+    radial-gradient(85% 60% at 96% -8%, rgba(168, 216, 255, 0.46), transparent 56%),
+    linear-gradient(180deg, #8d8798 0%, #3d3949 34%, #0d0c11 62%, #050506 100%);
+}
+@media (hover: hover) {
+  .stat-card:hover, .quick-card:hover, .plan-card:hover { background-color: #050506; }
+}
+.stat-card .stat-icon, .quick-card .stat-icon {
+  background: rgba(255,255,255,0.2); color: #fff;
+  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+}
+.stat-card .stat-value { color: #ffffff; }
+.stat-card .stat-label { color: rgba(247,245,242,0.92); }
+.stat-card .stat-hint { color: rgba(247,245,242,0.62); }
+.quick-card .quick-link strong { color: #ffffff; }
+.quick-card .quick-link span, .quick-card .quick-arrow { color: rgba(247,245,242,0.68); }
+.plan-card .card-text, .plan-card .change-list li { color: rgba(247,245,242,0.78); }
+.plan-card .btn {
+  width: 100%; justify-content: center; min-height: 50px;
+  border-radius: 16px; background: #ffffff; color: #0b0b0d; border: none;
+}
+.plan-card-current { outline: 1px solid rgba(255,255,255,0.35); outline-offset: -1px; }
+
+/* Tabs Bar مثل الصورة: أسود عائم منفصل عن الحواف في الثيمين */
+@media (max-width: 860px) {
+  .dash-tabbar {
+    left: 14px;
+    right: 14px;
+    bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+    padding: 10px 8px;
+    border: none;
+    border-radius: 32px;
+    background: #050506;
+    box-shadow: 0 14px 34px rgba(0, 0, 0, 0.28);
+  }
+  .dash-tab { color: #8b8b90; min-height: 54px; gap: 5px; }
+  .dash-tab-icon { width: auto; height: auto; border-radius: 0; }
+  .dash-tab-icon .dash-icon { width: 23px; height: 23px; }
+  .dash-tab-label { font-size: 10.5px; font-weight: 550; }
+  .dash-tab-active { color: #ffffff; }
+  .dash-tab-active .dash-tab-icon { background: none; }
+  .dash-tab-active .dash-tab-label { font-weight: 650; }
+  .dash-tab:active .dash-tab-icon { background: none; opacity: 0.75; }
+  .dash-tab:focus-visible { outline-color: #ffffff; border-radius: 20px; }
+  .dash-tab-badge {
+    top: -7px; right: -14px;
+    min-width: 20px; height: 18px; padding: 0 6px;
+    background: linear-gradient(90deg, #f472b6, #8b5cf6, #38bdf8);
+    color: #ffffff;
+    box-shadow: 0 3px 10px rgba(139, 92, 246, 0.45);
+  }
+  .dash-main { padding-bottom: calc(122px + env(safe-area-inset-bottom, 0px)); }
+}
+
+/* ============================================================
+   إصلاحات جوال شاملة: درج More، أزرار اللغة، القوائم،
+   ومنع أي قص/تداخل/تجاوز أفقي في كل الأقسام
+   ============================================================ */
+/* البطاقة التي فيها قائمة مفتوحة لا تقصها */
+.dash-card:has(.zx-dropdown-open) { overflow: visible; z-index: 6; }
+.toolbar-card { overflow: visible; }
+.chip { white-space: nowrap; }
+@media (max-width: 860px) {
+  /* درج More: لوحة كاملة نظيفة من أعلى الشاشة لأسفلها */
+  .dash-sidebar {
+    height: 100dvh;
+    max-height: 100dvh;
+    width: min(320px, calc(100vw - 48px));
+    padding: calc(18px + env(safe-area-inset-top, 0px)) 16px calc(18px + env(safe-area-inset-bottom, 0px));
+    border-radius: 0 28px 28px 0;
+    z-index: 80;
+  }
+  .dash-overlay { z-index: 79; }
+  .dash-sidebar .dash-nav { min-height: 0; }
+  .dash-sidebar-foot { flex: none; }
+  /* أزرار اللغة والقوة: صفوف نظيفة بلا تداخل */
+  .chip-row { gap: 8px; }
+  .chip { min-height: 44px; padding: 9px 15px; }
+  .toolbar { grid-template-columns: 1fr 1fr; }
+  .section-title { overflow-wrap: break-word; }
+  .dash-main { overflow-x: clip; }
+  .file-card-actions, .form-actions, .card-foot { flex-wrap: wrap; }
+  .key-card code { overflow-wrap: anywhere; }
+  .code-block { max-width: 100%; overflow-x: auto; }
+  .docs-layout, .form-grid, .dash-grid-2, .dash-grid-3 { min-width: 0; }
+  .agent-input-row { min-width: 0; }
+  .agent-input-row > input[type='text'] { min-width: 0; }
+}
+@media (max-width: 420px) {
+  .toolbar { grid-template-columns: 1fr 1fr; gap: 10px; }
+  .zx-dropdown-btn { padding: 11px 13px; font-size: 13.5px; }
+  .protect-steps { grid-template-columns: 1fr; }
+  .quick-actions { grid-template-columns: 1fr 1fr; }
+  .stat-grid { grid-template-columns: 1fr 1fr; }
+  .section-head .btn { width: 100%; justify-content: center; }
+}
+@media (max-width: 680px) {
+  .quick-actions { grid-template-columns: 1fr 1fr; }
+  .quick-link { flex-direction: column; align-items: flex-start; gap: 10px; }
+  .quick-arrow { display: none; }
+}
+@media (max-width: 860px) {
+  /* الدرج فوق شريط التبويبات العائم */
+  .dash-shell { z-index: 40; }
 }
