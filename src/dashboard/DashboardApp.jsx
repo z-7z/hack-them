@@ -68,6 +68,8 @@ export default function DashboardApp({ route, navigate, theme, setTheme, toggleT
   const [menuOpen, setMenuOpen] = useState(false);
   const [settings, setSettings] = useState(loadSettings);
   const [files, setFiles] = useState(DEMO_FILES);
+  const [profile, setProfile] = useState(null);
+  const userId = user?.id ?? null;
 
   // إذا كان Supabase مفعّلًا ولا توجد جلسة، الدخول أولًا
   useEffect(() => {
@@ -75,6 +77,26 @@ export default function DashboardApp({ route, navigate, theme, setTheme, toggleT
       navigate('/login', { replace: true });
     }
   }, [authChecked, user, navigate]);
+
+  // بروفايل المستخدم الحقيقي من Supabase (الاسم/الصورة/الخطة)
+  useEffect(() => {
+    if (!isSupabaseConfigured || !userId) {
+      setProfile(null);
+      return undefined;
+    }
+    let mounted = true;
+    supabase
+      .from('profiles')
+      .select('id, username, avatar_url, plan, created_at')
+      .eq('id', userId)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (mounted) setProfile(data ?? null);
+      });
+    return () => {
+      mounted = false;
+    };
+  }, [userId]);
 
   useEffect(() => {
     setMenuOpen(false);
@@ -116,7 +138,26 @@ export default function DashboardApp({ route, navigate, theme, setTheme, toggleT
   };
 
   const SectionComponent = SECTION_COMPONENTS[sectionId];
-  const displayName = user?.user_metadata?.full_name || settings.displayName || 'Zeox User';
+  const metadata = user?.user_metadata || {};
+  const emailName = user?.email ? user.email.split('@')[0] : '';
+  const customSettingsName =
+    settings.displayName && settings.displayName !== DEFAULT_SETTINGS.displayName
+      ? settings.displayName
+      : '';
+  const displayName =
+    profile?.username ||
+    metadata.user_name ||
+    metadata.preferred_username ||
+    metadata.full_name ||
+    metadata.name ||
+    customSettingsName ||
+    emailName ||
+    settings.displayName ||
+    'Zeox User';
+  const avatarUrl = profile?.avatar_url || metadata.avatar_url || metadata.picture || '';
+  const planLabel = profile?.plan
+    ? profile.plan.charAt(0).toUpperCase() + profile.plan.slice(1)
+    : PLAN.name;
   const initials = displayName
     .split(/\s+/)
     .slice(0, 2)
@@ -128,6 +169,8 @@ export default function DashboardApp({ route, navigate, theme, setTheme, toggleT
     theme,
     setTheme,
     user,
+    profile,
+    displayName,
     settings,
     saveSettings,
     resetSettings,
@@ -180,13 +223,22 @@ export default function DashboardApp({ route, navigate, theme, setTheme, toggleT
 
         <div className="dash-sidebar-foot">
           <div className="user-card">
-            <span className="user-avatar" aria-hidden="true">
-              {initials || 'Z'}
-            </span>
+            {avatarUrl ? (
+              <img
+                className="user-avatar user-avatar-img"
+                src={avatarUrl}
+                alt=""
+                referrerPolicy="no-referrer"
+              />
+            ) : (
+              <span className="user-avatar" aria-hidden="true">
+                {initials || 'Z'}
+              </span>
+            )}
             <span className="file-main">
               <span className="file-name">{displayName}</span>
               <span className="file-meta">
-                {PLAN.name} plan · {user ? user.email : 'Preview'}
+                {planLabel} plan · {user ? user.email : 'Preview'}
               </span>
             </span>
           </div>

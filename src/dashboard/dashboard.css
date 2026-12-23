@@ -192,6 +192,10 @@ summary:focus-visible {
   font-weight: 700;
 }
 
+.user-avatar-img {
+  object-fit: cover;
+}
+
 .dash-foot-actions {
   display: flex;
   align-items: center;

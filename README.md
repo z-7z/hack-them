@@ -46,26 +46,30 @@ npm run preview  # معاينة البناء
 
 ## تفعيل تسجيل الدخول (Supabase Auth)
 
-صفحة `/login` مربوطة بـ Supabase Auth في الكود، لكنها **لا تعمل فعليًا**
-حتى تُضبط المتغيرات — قبلها تظهر رسالة واضحة أن الربط غير مفعّل.
-للتفعيل (المستخدم/Arena AI):
+صفحة `/login` مربوطة بـ Supabase Auth (بريد/كلمة مرور + Discord)،
+و`/dashboard` محمية: بدون جلسة يُحوَّل الزائر إلى `/login`، وبعد الدخول
+يُوجَّه إلى `/dashboard`، وتسجيل الخروج ينهي الجلسة ويرجع إلى `/`.
+الشريط الجانبي يعرض اسم المستخدم وصورته وخطة من جدول `profiles`.
 
-1. في Supabase: **Authentication → Providers** فعّل **Email**، وفعّل
-   **Discord** وضع Client ID/Secret من
+ما تم ضبطه في مشروع Supabase (`zeox-leaderboard`):
+
+1. **Providers:** Email مفعّل، وDiscord مفعّل أصلًا (Client ID/Secret
+   مضبوطان في Supabase). تأكد في
    [Discord Developer Portal](https://discord.com/developers/applications)
-   (OAuth2 → Redirects: أضف
-   `https://<project-ref>.supabase.co/auth/v1/callback`).
-2. في Supabase: **Authentication → URL Configuration** ضع Site URL على
-   `https://zeox.xyz` وأضف Redirect URLs:
-   `https://zeox.xyz/dashboard` و`https://zeox.xyz/login`
-   (وأضف `http://localhost:5173/dashboard` للتطوير إن لزم).
-3. ضع في متغيرات بيئة المضيف (ومحليًا في `.env` من `.env.example`)
-   قيم المشروع من Project Settings → API:
+   أن OAuth2 → Redirects يحتوي:
+   `https://pazecqomkwyhtlsexlkr.supabase.co/auth/v1/callback`
+2. **URL Configuration:** Site URL = `https://zeox.xyz`، وRedirect URLs
+   تشمل `https://zeox.xyz/dashboard` و`https://zeox.xyz/login` و
+   `http://localhost:5173/dashboard` و`http://localhost:5173/login`
+   (إضافة لروابط سابقة محفوظة).
+3. **الجداول:** `profiles` و`protected_files` و`api_keys` مع RLS
+   وسياسات ملكية (`auth.uid()`)، وTrigger ينشئ بروفايلًا تلقائيًا عند
+   التسجيل — انظر `supabase/migrations/20261223194956_website_auth_tables.sql`.
+4. **المتبقي على المضيف:** ضع في متغيرات بيئة الاستضافة (ومحليًا في
+   `.env` من `.env.example`) من Project Settings → API:
    - `VITE_SUPABASE_URL`
-   - `VITE_SUPABASE_ANON_KEY`
-4. أعد البناء/النشر. بعدها يعمل: Continue with Discord، والدخول
-   بالبريد، وإنشاء الحساب، واستعادة كلمة المرور، والنجاح يوجّه إلى
-   `/dashboard`.
+   - `VITE_SUPABASE_ANON_KEY` (المفتاح العام publishable/anon فقط)
+   ثم أعد البناء/النشر حتى تُبنى القيم داخل الواجهة.
 
 > لا تضع مفاتيح سرية (service role) في متغيرات الواجهة أبدًا —
 > مفتاح `anon` فقط، مع تفعيل Row Level Security على الجداول.
@@ -92,9 +96,10 @@ Billing، Support (الأخيرة مقترحة). على الجوال قائمة 
 
 ### نقاط الربط لاحقًا
 
-1. **Supabase:** تفعيل Auth كما في الأسفل، ثم جداول `profiles` و
-   `protected_files` و`api_keys` مع RLS، واستبدال `DEMO_FILES` في
-   `src/dashboard/data.js` باستعلامات حقيقية دون تغيير الواجهات.
+1. **Supabase:** الـAuth والجداول (`profiles` و`protected_files`
+   و`api_keys`) مع RLS جاهزة كما أعلاه؛ المتبقي استبدال `DEMO_FILES`
+   في `src/dashboard/data.js` باستعلامات حقيقية من `protected_files`
+   دون تغيير الواجهات، والاحتفاظ بوسوم Preview حتى يكتمل ذلك.
 2. **محرك التشفير:** `POST https://api.zeox.xyz/protect` من قسم
    Protection (الملف + اللغة + القوة + الخيارات)، والنتيجة تُحفظ في
    Latest مع رابط تنزيل.
