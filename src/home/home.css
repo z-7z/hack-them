@@ -131,7 +131,7 @@
 
 .language-grid {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   gap: 16px;
 }
 
@@ -330,4 +330,27 @@
     transform: none;
     transition: none;
   }
+}
+
+.language-card-soon {
+  border-style: dashed;
+  opacity: 0.75;
+}
+
+.language-card-soon .language-ext,
+.language-card-soon .card-title {
+  color: var(--muted);
+}
+
+.coming-soon-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 12px;
+  border: 1px dashed var(--border-strong, var(--border));
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
 }

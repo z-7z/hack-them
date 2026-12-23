@@ -7,7 +7,7 @@ export const content = {
   headlineMuted: 'Protect your',
   headlineStrong: 'Obfuscator Files.',
   subtext:
-    'Obfuscate and protect LuaJIT, Luau, Lua, Python and JavaScript files with VM virtualization and anti-tamper.',
+    'Obfuscate and protect Luau and Lua files with VM virtualization and anti-tamper. LuaJIT is coming soon.',
   ctaLabel: 'Open Dashboard',
   ctaHint: 'Dashboard & login coming soon — join Discord to get access.',
   poweredByLabel: 'Powered by Discord',

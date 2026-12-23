@@ -5,13 +5,14 @@
 // باستعلامات حقيقية دون تغيير واجهات الأقسام.
 // ============================================================
 
+// اللغات المتاحة فعليًا في المحرك: Luau وLua. LuaJIT قريبًا (Coming Soon).
 export const LANGUAGES = [
-  { id: 'luajit', label: 'LuaJIT', ext: '.lua' },
   { id: 'luau', label: 'Luau', ext: '.luau' },
   { id: 'lua', label: 'Lua', ext: '.lua' },
-  { id: 'python', label: 'Python', ext: '.py' },
-  { id: 'javascript', label: 'JavaScript', ext: '.js' },
+  { id: 'luajit', label: 'LuaJIT', ext: '.lua', comingSoon: true },
 ];
+
+export const AVAILABLE_LANGUAGES = LANGUAGES.filter((lang) => !lang.comingSoon);
 
 export const languageLabel = (id) =>
   LANGUAGES.find((lang) => lang.id === id)?.label || id;
@@ -19,9 +20,7 @@ export const languageLabel = (id) =>
 export const detectLanguage = (fileName = '') => {
   const ext = fileName.toLowerCase().split('.').pop();
   if (ext === 'luau') return 'luau';
-  if (ext === 'py') return 'python';
-  if (ext === 'js' || ext === 'mjs' || ext === 'cjs' || ext === 'ts') return 'javascript';
-  if (ext === 'lua') return 'luau';
+  if (ext === 'lua') return 'lua';
   return null;
 };
 
@@ -30,14 +29,14 @@ export const STRENGTHS = ['Maximum', 'Normal', 'Minimum'];
 const BASE_NAMES = [
   ['main', 'luau'], ['loader', 'luau'], ['hub_ui', 'luau'], ['combat', 'luau'],
   ['movement', 'luau'], ['esp_module', 'luau'], ['autofarm', 'luau'], ['quest_system', 'luau'],
-  ['inventory', 'lua'], ['pathfinding', 'lua'], ['anti_afk', 'luajit'], ['speed_engine', 'luajit'],
-  ['webhook_bot', 'python'], ['key_system', 'python'], ['discord_bridge', 'javascript'],
-  ['api_client', 'javascript'], ['config', 'luau'], ['teleport', 'luau'], ['aim_assist', 'luau'],
-  ['shop_gui', 'luau'], ['data_store', 'lua'], ['event_bus', 'javascript'], ['updater', 'python'],
+  ['inventory', 'lua'], ['pathfinding', 'lua'], ['anti_afk', 'lua'], ['speed_engine', 'lua'],
+  ['webhook_bot', 'luau'], ['key_system', 'lua'], ['discord_bridge', 'luau'],
+  ['api_client', 'lua'], ['config', 'luau'], ['teleport', 'luau'], ['aim_assist', 'luau'],
+  ['shop_gui', 'luau'], ['data_store', 'lua'], ['event_bus', 'lua'], ['updater', 'luau'],
   ['kill_aura', 'luau'],
 ];
 
-const EXT = { luajit: 'lua', luau: 'luau', lua: 'lua', python: 'py', javascript: 'js' };
+const EXT = { luau: 'luau', lua: 'lua' };
 
 // توليد حتمي: 48 ملفًا موزعة على آخر ~55 يومًا من تاريخ اليوم
 function buildDemoFiles() {
@@ -89,10 +88,11 @@ export const UPDATES = [
     version: 'v2.3.0',
     date: '2026-12-12',
     tag: 'Languages',
-    title: 'Python & JavaScript protection',
+    title: 'Lua protection',
     changes: [
-      'Python (.py) and JavaScript (.js) pipelines added',
+      'Lua (.lua) pipeline added alongside Luau',
       'Automatic language detection from file extension',
+      'LuaJIT support is coming soon',
     ],
   },
   {
@@ -138,7 +138,7 @@ export const DOCS = [
   {
     id: 'languages',
     title: 'Supported languages',
-    body: 'LuaJIT (.lua), Luau (.luau), Lua (.lua), Python (.py) and JavaScript (.js). Luau output runs in modern executors and Luau runtimes.',
+    body: 'Luau (.luau) and Lua (.lua) are available now; LuaJIT is coming soon. Luau output runs in modern executors and Luau runtimes.'
   },
   {
     id: 'strength',
@@ -179,7 +179,13 @@ export const SETTINGS_KEY = 'zeox-settings';
 export function loadSettings() {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
-    if (raw) return { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
+    if (raw) {
+      const settings = { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
+      if (!AVAILABLE_LANGUAGES.some((lang) => lang.id === settings.defaultLanguage)) {
+        settings.defaultLanguage = DEFAULT_SETTINGS.defaultLanguage;
+      }
+      return settings;
+    }
   } catch (e) {}
   return { ...DEFAULT_SETTINGS };
 }

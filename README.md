@@ -112,8 +112,8 @@ Billing، Support (الأخيرة مقترحة). على الجوال قائمة 
 
 ## فكرة الموقع
 
-- لغات التشفير: LuaJIT وLuau وLua وPython وJavaScript (اختيار اللغة
-  سيكون داخل الـdashboard لاحقًا، لا في الصفحة الرئيسية).
+- لغات التشفير المتاحة حاليًا: Luau وLua فقط، وLuaJIT قريبًا
+  (Coming Soon، ظاهرة معطّلة في Protection والرئيسية).
 - زر **Login** يفتح `/login` وزر **Open Dashboard** يمرّ بالدخول أولًا
   (أو يفتح `/dashboard` مباشرة عند وجود جلسة). الـdashboard مبني
   بأقسامه، ومحرك التشفير نفسه يُربط لاحقًا عبر `api.zeox.xyz`.

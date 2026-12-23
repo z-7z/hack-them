@@ -20,8 +20,8 @@ export function AboutSection({ ctx }) {
     },
     {
       icon: 'layers',
-      title: 'Five languages',
-      text: 'LuaJIT, Luau, Lua, Python and JavaScript — one dashboard for every script you ship.',
+      title: 'Luau & Lua',
+      text: 'Luau and Lua protected from one dashboard — LuaJIT is coming soon.',
     },
   ];
   return (
@@ -48,8 +48,12 @@ export function AboutSection({ ctx }) {
         </div>
         <div className="chip-row">
           {LANGUAGES.map((lang) => (
-            <span key={lang.id} className="chip chip-static">
+            <span
+              key={lang.id}
+              className={`chip chip-static${lang.comingSoon ? ' chip-soon' : ''}`}
+            >
               {lang.label} <span className="chip-ext">{lang.ext}</span>
+              {lang.comingSoon ? <span className="chip-soon-badge">Coming Soon</span> : null}
             </span>
           ))}
         </div>
@@ -271,7 +275,7 @@ export function AgentSection() {
             ref={fileRef}
             type="file"
             className="visually-hidden"
-            accept=".lua,.luau,.py,.js,.mjs,.cjs,.ts,.txt"
+            accept=".lua,.luau,.txt"
             aria-label="Attach a file for the agent"
             onChange={(event) => setAttachment(event.target.files?.[0] || null)}
           />
@@ -416,7 +420,7 @@ const PLANS = [
     name: 'Free',
     price: '$0',
     period: 'forever',
-    features: [`${PLAN.monthlyLimit} files / month`, `Up to ${PLAN.maxFileMb} MB per file`, 'All 5 languages', 'Normal & Minimum strength'],
+    features: [`${PLAN.monthlyLimit} files / month`, `Up to ${PLAN.maxFileMb} MB per file`, 'Luau & Lua protection', 'Normal & Minimum strength'],
     current: true,
   },
   {

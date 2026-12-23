@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import {
+  AVAILABLE_LANGUAGES,
   LANGUAGES,
   PLAN,
   STRENGTHS,
@@ -37,7 +38,7 @@ export function OverviewSection({ ctx }) {
     const success = files.filter((file) => file.status === 'success').length;
     const failed = files.filter((file) => file.status === 'failed').length;
     const totalBytes = files.reduce((sum, file) => sum + file.sizeBytes, 0);
-    const byLanguage = LANGUAGES.map((lang) => ({
+    const byLanguage = AVAILABLE_LANGUAGES.map((lang) => ({
       ...lang,
       count: files.filter((file) => file.language === lang.id).length,
     })).sort((a, b) => b.count - a.count);
@@ -264,7 +265,7 @@ export function SettingsSection({ ctx }) {
                 value={draft.defaultLanguage}
                 onChange={(event) => set('defaultLanguage', event.target.value)}
               >
-                {LANGUAGES.map((lang) => (
+                {AVAILABLE_LANGUAGES.map((lang) => (
                   <option key={lang.id} value={lang.id}>
                     {lang.label} ({lang.ext})
                   </option>
@@ -389,10 +390,18 @@ export function ProtectionSection({ ctx }) {
 
   const pickFile = (picked) => {
     if (!picked) return;
+    const detected = detectLanguage(picked.name);
+    if (!detected) {
+      setFile(null);
+      setNotice({
+        type: 'error',
+        text: `Unsupported file type: "${picked.name}". Zeox currently protects Luau (.luau) and Lua (.lua) files. LuaJIT is coming soon.`,
+      });
+      return;
+    }
     setFile(picked);
     setNotice(null);
-    const detected = detectLanguage(picked.name);
-    if (detected) setLanguage(detected);
+    setLanguage(detected);
   };
 
   const handleProtect = () => {
@@ -456,7 +465,7 @@ export function ProtectionSection({ ctx }) {
               <>
                 <p className="dropzone-title">Drag &amp; drop your file</p>
                 <p className="dropzone-sub">
-                  LuaJIT, Luau, Lua, Python or JavaScript — up to {PLAN.maxFileMb} MB on {PLAN.name}.
+                  Luau (.luau) or Lua (.lua) — up to {PLAN.maxFileMb} MB on {PLAN.name}. LuaJIT is coming soon.
                 </p>
                 <button
                   type="button"
@@ -471,7 +480,7 @@ export function ProtectionSection({ ctx }) {
               ref={inputRef}
               type="file"
               className="visually-hidden"
-              accept=".lua,.luau,.py,.js,.mjs,.cjs,.ts,.txt"
+              accept=".lua,.luau"
               aria-label="Choose a file to protect"
               onChange={(event) => pickFile(event.target.files?.[0])}
             />
@@ -483,11 +492,14 @@ export function ProtectionSection({ ctx }) {
               <button
                 key={lang.id}
                 type="button"
-                className={`chip${language === lang.id ? ' chip-active' : ''}`}
+                className={`chip${language === lang.id ? ' chip-active' : ''}${lang.comingSoon ? ' chip-soon' : ''}`}
                 aria-pressed={language === lang.id}
+                disabled={lang.comingSoon}
+                title={lang.comingSoon ? `${lang.label} is coming soon` : undefined}
                 onClick={() => setLanguage(lang.id)}
               >
                 {lang.label} <span className="chip-ext">{lang.ext}</span>
+                {lang.comingSoon ? <span className="chip-soon-badge">Coming Soon</span> : null}
               </button>
             ))}
           </div>
@@ -637,7 +649,7 @@ export function LatestSection({ ctx }) {
             aria-label="Filter by language"
           >
             <option value="all">All languages</option>
-            {LANGUAGES.map((lang) => (
+            {AVAILABLE_LANGUAGES.map((lang) => (
               <option key={lang.id} value={lang.id}>
                 {lang.label}
               </option>
