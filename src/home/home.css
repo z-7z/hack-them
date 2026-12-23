@@ -30,7 +30,7 @@
 /* ---------- شريط علوي لاصق للرئيسية ---------- */
 .nav-home {
   position: sticky;
-  top: clamp(10px, 2vw, 22px);
+  top: 14px;
   z-index: 30;
   width: min(1120px, calc(100% - 32px));
   margin-inline: auto;
@@ -46,7 +46,7 @@
 
 .hero-home {
   flex: none;
-  min-height: calc(100dvh - 210px);
+  min-height: calc(100dvh - 150px);
   justify-content: center;
 }
 
@@ -282,7 +282,7 @@
   }
 
   .hero-home {
-    min-height: calc(100dvh - 250px);
+    min-height: calc(100dvh - 200px);
   }
 
   .home-sections {

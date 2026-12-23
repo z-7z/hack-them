@@ -51,7 +51,7 @@
   position: sticky;
   top: 0;
   align-self: flex-start;
-  height: calc(100dvh - clamp(20px, 4vw, 44px));
+  height: 100dvh;
   width: 264px;
   flex: none;
   display: flex;
@@ -226,7 +226,7 @@ summary:focus-visible {
 
 .dash-main {
   flex: 1;
-  width: min(1120px, 100%);
+  width: min(1280px, 100%);
   margin-inline: auto;
   padding: clamp(24px, 4vh, 42px) clamp(18px, 3.4vw, 44px) clamp(30px, 5vh, 54px);
   animation: sectionIn 0.45s ease both;
@@ -1589,15 +1589,16 @@ summary:focus-visible {
     position: fixed;
     height: auto;
     z-index: 40;
-    top: 8px;
-    bottom: 8px;
-    left: 8px;
+    top: 0;
+    bottom: 0;
+    left: 0;
     width: min(300px, calc(100vw - 56px));
-    border: 1px solid var(--border);
-    border-radius: 20px;
+    border: none;
+    border-right: 1px solid var(--border);
+    border-radius: 0;
     background: var(--dash-panel-solid);
     box-shadow: var(--dash-card-shadow-hover);
-    transform: translateX(calc(-100% - 24px));
+    transform: translateX(-100%);
     overflow-y: auto;
   }
 
