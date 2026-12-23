@@ -96,9 +96,24 @@ function SiteFooter({ navigate }) {
 }
 
 function HomePage({ theme, toggleTheme, navigate, user }) {
+  const [navScrolled, setNavScrolled] = useState(false);
+
+  useEffect(() => {
+    const onScroll = () => {
+      setNavScrolled(window.scrollY > window.innerHeight - 90);
+    };
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll);
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+    };
+  }, []);
+
   return (
     <>
-      <header className="nav nav-home">
+      <header className={`nav nav-home${navScrolled ? ' nav-home-scrolled' : ''}`}>
         <Brand navigate={navigate} />
         <nav className="nav-links" aria-label="Primary">
           <a href="#features">Features</a>

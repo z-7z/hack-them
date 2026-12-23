@@ -668,3 +668,30 @@
   .hero-globe-actions .btn { flex: 1 1 100%; justify-content: center; }
   .hero-supporters { gap: 12px 26px; }
 }
+
+/* الشريط العلوي للرئيسية: شفاف تمامًا فوق الـHero الداكن،
+   وأسود صلب بعد التمرير أسفله حتى يبقى مقروءًا. */
+.nav-home {
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  color: #ffffff;
+  transition: background-color 0.35s ease;
+}
+.nav-home-scrolled {
+  background: #050507;
+}
+.nav-home .brand { color: #ffffff; }
+.nav-home .brand-mark { background: #ffffff; }
+.nav-home .nav-links a { color: rgba(255, 255, 255, 0.82); }
+.nav-home .nav-links a:hover { color: #ffffff; opacity: 1; }
+.nav-home .theme-toggle {
+  border-color: rgba(255, 255, 255, 0.22);
+  background: transparent;
+  color: #ffffff;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.nav-home .theme-toggle:hover { border-color: rgba(255, 255, 255, 0.45); }
