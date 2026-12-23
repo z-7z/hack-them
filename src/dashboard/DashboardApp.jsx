@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
-import { DEMO_FILES, PLAN, SETTINGS_KEY, DEFAULT_SETTINGS, loadSettings } from './data.js';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { PLAN, SETTINGS_KEY, DEFAULT_SETTINGS, loadSettings, planInfoFor } from './data.js';
 import { Icon } from './shared.jsx';
 import {
   LatestSection,
@@ -18,6 +18,14 @@ import {
 } from './sections-extra.jsx';
 import { Brand, DiscordIcon, InternalLink, ThemeToggle } from '../components/ui.jsx';
 import { supabase, isSupabaseConfigured } from '../lib/supabase.js';
+import {
+  fetchUserFiles,
+  fetchUserSettings,
+  saveUserSettings,
+  uploadProtection,
+  deleteUserFile,
+  getProtectedDownloadUrl,
+} from '../lib/zeoxApi.js';
 
 // ترتيب الشريط الجانبي كما طلبه المستخدم، مع تابات مقترحة في الأخير
 export const SECTIONS = [
@@ -67,9 +75,10 @@ export default function DashboardApp({ route, navigate, theme, setTheme, toggleT
   const sectionId = sectionFromRoute(route) || 'dashboard';
   const [menuOpen, setMenuOpen] = useState(false);
   const [settings, setSettings] = useState(loadSettings);
-  const [files, setFiles] = useState(DEMO_FILES);
+  const [files, setFiles] = useState([]);
   const [profile, setProfile] = useState(null);
   const userId = user?.id ?? null;
+  const appliedThemeUserRef = useRef(null);
 
   // إذا كان Supabase مفعّلًا ولا توجد جلسة، الدخول أولًا
   useEffect(() => {
@@ -91,12 +100,63 @@ export default function DashboardApp({ route, navigate, theme, setTheme, toggleT
       .eq('id', userId)
       .maybeSingle()
       .then(({ data }) => {
-        if (mounted) setProfile(data ?? null);
+        if (!mounted) return;
+        setProfile(data ?? null);
+        if (data?.username) {
+          setSettings((current) =>
+            current.displayName === DEFAULT_SETTINGS.displayName
+              ? { ...current, displayName: data.username }
+              : current,
+          );
+        }
       });
     return () => {
       mounted = false;
     };
   }, [userId]);
+
+  // إعدادات المستخدم الحقيقية من user_settings (فوق كاش localStorage الفوري)
+  useEffect(() => {
+    if (!isSupabaseConfigured || !userId) return undefined;
+    let mounted = true;
+    fetchUserSettings(userId)
+      .then((row) => {
+        if (!mounted || !row) return;
+        setSettings((current) => {
+          const merged = { ...current, ...row, displayName: current.displayName };
+          try {
+            localStorage.setItem(SETTINGS_KEY, JSON.stringify(merged));
+          } catch (e) {}
+          return merged;
+        });
+        if (row.theme && appliedThemeUserRef.current !== userId) {
+          appliedThemeUserRef.current = userId;
+          if (row.theme !== theme) setTheme(row.theme);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+    // theme مقصود خارج التبعيات: نطبّق ثيم القاعدة مرة واحدة لكل مستخدم
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId, setTheme]);
+
+  const refreshFiles = useCallback(async () => {
+    if (!isSupabaseConfigured || !userId) {
+      setFiles([]);
+      return;
+    }
+    try {
+      setFiles(await fetchUserFiles(userId));
+    } catch (e) {
+      // إبقاء القائمة الحالية عند فشل الشبكة
+    }
+  }, [userId]);
+
+  useEffect(() => {
+    refreshFiles();
+  }, [refreshFiles]);
 
   useEffect(() => {
     setMenuOpen(false);
@@ -110,12 +170,24 @@ export default function DashboardApp({ route, navigate, theme, setTheme, toggleT
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  const saveSettings = useCallback((next) => {
-    setSettings(next);
-    try {
-      localStorage.setItem(SETTINGS_KEY, JSON.stringify(next));
-    } catch (e) {}
-  }, []);
+  const saveSettings = useCallback(
+    (next) => {
+      const merged = { ...next, theme: next.theme ?? theme };
+      setSettings(merged);
+      try {
+        localStorage.setItem(SETTINGS_KEY, JSON.stringify(merged));
+      } catch (e) {}
+      if (next.displayName) {
+        setProfile((current) =>
+          current ? { ...current, username: next.displayName } : current,
+        );
+      }
+      if (isSupabaseConfigured && userId) {
+        saveUserSettings(userId, merged).catch(() => {});
+      }
+    },
+    [theme, userId],
+  );
 
   const resetSettings = useCallback(() => {
     const defaults = { ...DEFAULT_SETTINGS };
@@ -155,9 +227,8 @@ export default function DashboardApp({ route, navigate, theme, setTheme, toggleT
     settings.displayName ||
     'Zeox User';
   const avatarUrl = profile?.avatar_url || metadata.avatar_url || metadata.picture || '';
-  const planLabel = profile?.plan
-    ? profile.plan.charAt(0).toUpperCase() + profile.plan.slice(1)
-    : PLAN.name;
+  const planInfo = planInfoFor(profile?.plan) || PLAN;
+  const planLabel = planInfo.name;
   const initials = displayName
     .split(/\s+/)
     .slice(0, 2)
@@ -176,6 +247,12 @@ export default function DashboardApp({ route, navigate, theme, setTheme, toggleT
     resetSettings,
     files,
     setFiles,
+    planInfo,
+    refreshFiles,
+    protectFile: ({ file, language, strength, options }) =>
+      uploadProtection({ user, plan: profile?.plan, file, language, strength, options }),
+    deleteFile: deleteUserFile,
+    downloadFile: getProtectedDownloadUrl,
   };
 
   return (

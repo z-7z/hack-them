@@ -72,6 +72,24 @@ export const PLAN = {
   maxFileMb: 5,
 };
 
+// حدود الخطة الحقيقية (تُفرض قبل القبول في Protection وتُعرض في الـDashboard)
+// Free: 100 ملف/شهر و5MB — Pro: 1000 و25MB — Team: 5000 و100MB
+export const PLAN_LIMITS = {
+  free: { name: 'Free', monthlyLimit: 100, maxFileMb: 5 },
+  pro: { name: 'Pro', monthlyLimit: 1000, maxFileMb: 25 },
+  team: { name: 'Team', monthlyLimit: 5000, maxFileMb: 100 },
+};
+
+export const planInfoFor = (plan) =>
+  PLAN_LIMITS[String(plan || 'free').toLowerCase()] || PLAN_LIMITS.free;
+
+// الواجهة تعرض قيم قوة مكتوبة بأحرف كبيرة (Maximum...)، والقاعدة تحفظها صغيرة
+export const strengthToDb = (strength) => String(strength || 'maximum').toLowerCase();
+
+const STRENGTH_LABELS = { maximum: 'Maximum', normal: 'Normal', minimum: 'Minimum' };
+export const dbToStrengthLabel = (strength) =>
+  STRENGTH_LABELS[String(strength || '').toLowerCase()] || String(strength || 'Maximum');
+
 export const UPDATES = [
   {
     version: 'v2.4.0',
@@ -166,6 +184,7 @@ export const AGENT_SUGGESTIONS = [
 
 export const DEFAULT_SETTINGS = {
   displayName: 'Zeox User',
+  theme: null,
   defaultLanguage: 'luau',
   defaultStrength: 'Maximum',
   notifications: true,

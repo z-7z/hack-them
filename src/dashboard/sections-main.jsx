@@ -26,7 +26,8 @@ import { InternalLink } from '../components/ui.jsx';
 /* ================= Dashboard (إحصائيات) ================= */
 
 export function OverviewSection({ ctx }) {
-  const { files, navigate, settings, displayName } = ctx;
+  const { files, navigate, settings, displayName, planInfo } = ctx;
+  const plan = planInfo || PLAN;
   const [range, setRange] = useState(30);
 
   const stats = useMemo(() => {
@@ -35,7 +36,7 @@ export function OverviewSection({ ctx }) {
       const date = new Date(file.protectedAt);
       return date.getMonth() === now.getMonth() && date.getFullYear() === now.getFullYear();
     });
-    const success = files.filter((file) => file.status === 'success').length;
+    const success = files.filter((file) => file.status === 'protected').length;
     const failed = files.filter((file) => file.status === 'failed').length;
     const totalBytes = files.reduce((sum, file) => sum + file.sizeBytes, 0);
     const byLanguage = AVAILABLE_LANGUAGES.map((lang) => ({
@@ -61,11 +62,11 @@ export function OverviewSection({ ctx }) {
 
   const maxDay = Math.max(1, ...stats.days.map((day) => day.count));
   const successRate = files.length ? (stats.success / files.length) * 100 : 0;
-  const usagePercent = (stats.thisMonth.length / PLAN.monthlyLimit) * 100;
+  const usagePercent = Math.min(100, (stats.thisMonth.length / plan.monthlyLimit) * 100);
 
   const statCards = [
     { icon: 'protection', label: 'Files protected', value: files.length, suffix: '', hint: 'All time' },
-    { icon: 'chart', label: 'This month', value: stats.thisMonth.length, suffix: '', hint: `of ${PLAN.monthlyLimit} on ${PLAN.name}` },
+    { icon: 'chart', label: 'This month', value: stats.thisMonth.length, suffix: '', hint: `of ${plan.monthlyLimit} on ${plan.name}` },
     { icon: 'check', label: 'Success rate', value: successRate, suffix: '%', decimals: 0, hint: `${stats.failed} failed builds` },
     { icon: 'layers', label: 'Protected size', value: stats.totalBytes / (1024 * 1024), suffix: ' MB', decimals: 1, hint: 'Total source size' },
   ];
@@ -75,7 +76,7 @@ export function OverviewSection({ ctx }) {
       <SectionHead
         muted="Welcome back,"
         strong={`${displayName || settings.displayName || 'Zeox User'}.`}
-        sub="Your protection activity at a glance. Demo data until the database is connected."
+        sub="Your protection activity at a glance."
       >
         <InternalLink to="/dashboard/protection" navigate={navigate} className="btn btn-dark btn-small dash-cta">
           <Icon name="zap" className="dash-icon dash-icon-sm" /> Protect a file
@@ -96,6 +97,19 @@ export function OverviewSection({ ctx }) {
           </Card>
         ))}
       </div>
+
+      {files.length === 0 ? (
+        <Card index={5} className="empty-card">
+          <span className="empty-icon">
+            <Icon name="file" />
+          </span>
+          <h2>No protected files yet</h2>
+          <p>Protect your first Luau or Lua file — it will appear here with your real activity and usage.</p>
+          <InternalLink to="/dashboard/protection" navigate={navigate} className="btn btn-dark btn-small">
+            Protect a file
+          </InternalLink>
+        </Card>
+      ) : null}
 
       <div className="dash-grid-2">
         <Card index={5} className="chart-card">
@@ -127,23 +141,22 @@ export function OverviewSection({ ctx }) {
           </div>
           <p className="card-foot">
             {stats.days.reduce((sum, day) => sum + day.count, 0)} files in the last {range} days
-            <PreviewBadge />
           </p>
         </Card>
 
         <Card index={6}>
           <div className="card-head">
             <h2>Plan usage</h2>
-            <PreviewBadge>{PLAN.name} plan</PreviewBadge>
+            <span className="chip chip-static">{plan.name} plan</span>
           </div>
           <p className="usage-line">
             <strong>
               <CountUp value={stats.thisMonth.length} />
             </strong>{' '}
-            / {PLAN.monthlyLimit} files this month
+            / {plan.monthlyLimit} files this month
           </p>
           <ProgressBar percent={usagePercent} label="Monthly plan usage" />
-          <p className="card-foot">Up to {PLAN.maxFileMb} MB per file on the {PLAN.name} plan.</p>
+          <p className="card-foot">Up to {plan.maxFileMb} MB per file on the {plan.name} plan.</p>
           <InternalLink to="/dashboard/billing" navigate={navigate} className="text-link">
             View plans →
           </InternalLink>
@@ -171,6 +184,9 @@ export function OverviewSection({ ctx }) {
             View all →
           </InternalLink>
         </div>
+        {files.length === 0 ? (
+          <p className="card-text">Nothing here yet — your protected files will show up here.</p>
+        ) : (
         <ul className="file-rows">
           {files.slice(0, 5).map((file) => (
             <li key={file.id}>
@@ -187,6 +203,7 @@ export function OverviewSection({ ctx }) {
             </li>
           ))}
         </ul>
+        )}
       </Card>
     </>
   );
@@ -221,13 +238,12 @@ export function SettingsSection({ ctx }) {
       <SectionHead
         muted="Your"
         strong="Settings."
-        sub="Saved locally in this browser and applied instantly. Account settings connect with Supabase."
+        sub="Saved to your account and applied instantly — on every device."
       />
       <form onSubmit={handleSave} className="dash-stack">
         <Card index={1}>
           <div className="card-head">
             <h2>Profile</h2>
-            <PreviewBadge>Local</PreviewBadge>
           </div>
           <div className="form-grid">
             <div className="field">
@@ -291,7 +307,7 @@ export function SettingsSection({ ctx }) {
               <select
                 id="set-theme"
                 value={theme}
-                onChange={(event) => setTheme(event.target.value)}
+                onChange={(event) => { setTheme(event.target.value); set('theme', event.target.value); }}
               >
                 <option value="light">Light</option>
                 <option value="dark">Dark</option>
@@ -337,14 +353,13 @@ export function SettingsSection({ ctx }) {
         <Card index={4}>
           <div className="card-head">
             <h2>Account &amp; password</h2>
-            <PreviewBadge>Supabase</PreviewBadge>
           </div>
           <p className="card-text">
-            Password changes and account deletion will be handled by Supabase Auth once the
-            database is connected. Nothing to configure here yet.
+            Your account is secured by Supabase Auth. To change your password, sign out and
+            use Forgot password on the login page — we will email you a reset link.
           </p>
           <button type="button" className="btn btn-light btn-small" disabled>
-            Change password (coming with Supabase)
+            Managed by Supabase Auth
           </button>
         </Card>
 
@@ -374,7 +389,8 @@ const PROTECTION_OPTIONS = [
 ];
 
 export function ProtectionSection({ ctx }) {
-  const { settings } = ctx;
+  const { settings, planInfo, protectFile, refreshFiles } = ctx;
+  const plan = planInfo || PLAN;
   const [file, setFile] = useState(null);
   const [language, setLanguage] = useState(settings.defaultLanguage);
   const [strength, setStrength] = useState(settings.defaultStrength);
@@ -386,6 +402,7 @@ export function ProtectionSection({ ctx }) {
   });
   const [dragging, setDragging] = useState(false);
   const [notice, setNotice] = useState(null);
+  const [submitting, setSubmitting] = useState(false);
   const inputRef = useRef(null);
 
   const pickFile = (picked) => {
@@ -404,17 +421,28 @@ export function ProtectionSection({ ctx }) {
     setLanguage(detected);
   };
 
-  const handleProtect = () => {
+  const handleProtect = async () => {
     if (!file) {
       setNotice({ type: 'error', text: 'Choose a file first, then press Protect.' });
       inputRef.current?.focus();
       return;
     }
-    // نقطة ربط المحرك لاحقًا: POST https://api.zeox.xyz/protect (انظر README)
-    setNotice({
-      type: 'info',
-      text: `Preview — the protection engine is not connected yet. "${file.name}" (${languageLabel(language)}, ${strength}) is ready to send to api.zeox.xyz once it launches.`,
-    });
+    setSubmitting(true);
+    setNotice(null);
+    try {
+      // رفع حقيقي للمخزن الخاص + صف queued — المحرك يعالجه لاحقًا (لا نتيجة مزيفة)
+      await protectFile({ file, language, strength, options });
+      await refreshFiles();
+      setNotice({
+        type: 'success',
+        text: `Queued — "${file.name}" (${languageLabel(language)}, ${strength}) uploaded and waiting for the protection engine. Track it in Latest.`,
+      });
+      setFile(null);
+    } catch (error) {
+      setNotice({ type: 'error', text: error.message || 'Upload failed. Please try again.' });
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const outputName = file ? file.name.replace(/(\.[^.]+)$/, '.zeox$1') : '—';
@@ -465,7 +493,7 @@ export function ProtectionSection({ ctx }) {
               <>
                 <p className="dropzone-title">Drag &amp; drop your file</p>
                 <p className="dropzone-sub">
-                  Luau (.luau) or Lua (.lua) — up to {PLAN.maxFileMb} MB on {PLAN.name}. LuaJIT is coming soon.
+                  Luau (.luau) or Lua (.lua) — up to {plan.maxFileMb} MB on {plan.name}. LuaJIT is coming soon.
                 </p>
                 <button
                   type="button"
@@ -571,8 +599,9 @@ export function ProtectionSection({ ctx }) {
               type="button"
               className="btn btn-dark btn-auth dash-cta"
               onClick={handleProtect}
+              disabled={submitting}
             >
-              <Icon name="protection" className="dash-icon dash-icon-sm" /> Protect file
+              <Icon name="protection" className="dash-icon dash-icon-sm" /> {submitting ? 'Uploading…' : 'Protect file'}
             </button>
             <p
               className={`auth-status${notice ? ` auth-status-${notice.type}` : ''}`}
@@ -591,7 +620,7 @@ export function ProtectionSection({ ctx }) {
 /* ================= Latest ================= */
 
 export function LatestSection({ ctx }) {
-  const { files, setFiles, settings, navigate } = ctx;
+  const { files, settings, navigate, deleteFile, downloadFile: getDownloadUrl, refreshFiles } = ctx;
   const [query, setQuery] = useState('');
   const [languageFilter, setLanguageFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
@@ -613,10 +642,28 @@ export function LatestSection({ ctx }) {
     return sorted;
   }, [files, query, languageFilter, statusFilter, sort]);
 
-  const removeFile = (file) => {
-    if (settings.confirmDelete && !window.confirm(`Delete ${file.name} from this list?`)) return;
-    setFiles((current) => current.filter((item) => item.id !== file.id));
-    setNotice(`Deleted ${file.name} locally (Preview data).`);
+  const removeFile = async (file) => {
+    if (settings.confirmDelete && !window.confirm(`Delete ${file.name}? This also removes its stored file.`)) return;
+    try {
+      await deleteFile(file);
+      await refreshFiles();
+      setNotice({ type: 'success', text: `Deleted "${file.name}" — its row and stored copies were removed.` });
+    } catch (error) {
+      setNotice({ type: 'error', text: error.message || 'Delete failed. Please try again.' });
+    }
+  };
+
+  const handleDownload = async (file) => {
+    try {
+      const url = await getDownloadUrl(file);
+      if (!url) {
+        setNotice({ type: 'info', text: `No protected output yet for "${file.name}" — it is still queued for the engine.` });
+        return;
+      }
+      window.open(url, '_blank', 'noopener');
+    } catch (error) {
+      setNotice({ type: 'error', text: error.message || 'Could not create a download link.' });
+    }
   };
 
   return (
@@ -624,7 +671,7 @@ export function LatestSection({ ctx }) {
       <SectionHead
         muted="Latest"
         strong="Protected Files."
-        sub="Your most recent protection builds. Demo data until the database is connected."
+        sub="Your most recent protection builds."
       >
         <InternalLink to="/dashboard/protection" navigate={navigate} className="btn btn-dark btn-small dash-cta">
           <Icon name="zap" className="dash-icon dash-icon-sm" /> Protect a file
@@ -661,7 +708,8 @@ export function LatestSection({ ctx }) {
             aria-label="Filter by status"
           >
             <option value="all">All statuses</option>
-            <option value="success">Protected</option>
+            <option value="protected">Protected</option>
+            <option value="queued">Queued</option>
             <option value="processing">Processing</option>
             <option value="failed">Failed</option>
           </select>
@@ -673,11 +721,11 @@ export function LatestSection({ ctx }) {
           </select>
         </div>
         <p className="card-foot">
-          Showing {visible.length} of {files.length} files <PreviewBadge />
+          Showing {visible.length} of {files.length} files
         </p>
         {notice ? (
-          <p className="auth-status auth-status-success" role="status">
-            {notice}
+          <p className={`auth-status auth-status-${notice.type || 'success'}`} role="status">
+            {notice.text}
           </p>
         ) : null}
       </Card>
@@ -712,15 +760,16 @@ export function LatestSection({ ctx }) {
               <p className="file-meta">
                 {formatDate(file.protectedAt)} · {timeAgo(file.protectedAt)}
               </p>
+              {file.status === 'failed' && file.errorMessage ? (
+                <p className="file-meta">{file.errorMessage}</p>
+              ) : null}
               <div className="file-card-actions">
                 <button
                   type="button"
                   className="btn btn-light btn-small"
-                  disabled={file.status !== 'success'}
-                  title="Downloads connect with the protection engine"
-                  onClick={() =>
-                    setNotice(`Preview — downloads for ${file.outputName} connect with the engine.`)
-                  }
+                  disabled={!file.outputPath}
+                  title={file.outputPath ? 'Download protected file' : 'No output yet — waiting for the protection engine'}
+                  onClick={() => handleDownload(file)}
                 >
                   <Icon name="download" className="dash-icon dash-icon-sm" /> Download
                 </button>

@@ -84,15 +84,18 @@ npm run preview  # معاينة البناء
 Latest، Updates — فاصل — About Us، Docs، Agent — فاصل — API Keys،
 Billing، Support (الأخيرة مقترحة). على الجوال قائمة منزلقة بزر همبرغر.
 
-- **يعمل محليًا فعليًا:** التنقّل والروابط المباشرة، Settings تُحفظ في
-  `localStorage` وتُطبّق فورًا (الاسم، اللغة/القوة الافتراضية، الثيم،
-  الإشعارات، تأكيد الحذف)، رفع ملف في Protection يقرأ الاسم/الحجم
-  ويكتشف اللغة من الامتداد، بحث/فلترة/ترتيب/حذف Latest، بحث Docs،
-  محادثة Agent مع إرفاق ملف، إنشاء/إخفاء/حذف مفاتيح API محليًا.
-- **قالب موسوم Preview:** الإحصائيات وLatest من بيانات تجريبية واحدة
-  في `src/dashboard/data.js` (مصدر واحد للحقيقة، الأرقام مشتقة منها)،
-  زر Protect لا يشغّل محركًا بعد، ردود Agent محلية، مفاتيح API ليست
-  حقيقية، الدفع في Billing غير مربوط، تذاكر Support لا تُرسل.
+- **يعمل مع Supabase فعليًا (لكل مستخدم على حدة):** الإحصائيات وLatest
+  من جدول `protected_files`، وSettings من `user_settings` (مع اسم/
+  صورة/خطة من `profiles`، و`localStorage` كاش فوري للثيم فقط)،
+  وProtection يرفع الملف الأصلي إلى Storage الخاص `user-uploads`
+  ويدرج صفًا بحالة `queued` بعد فرض حدود الخطة، والحذف يزيل الصف
+  وملفاته المخزنة، والتنزيل برابط موقّع قصير (60 ثانية) من
+  `protected-outputs`، ومفاتيح API حقيقية (تُعرض مرة واحدة وتُحفظ
+  هاشًا فقط)، وتذاكر Support تُحفظ في `support_tickets`. كل
+  الجداول والـBuckets خاصة مع Row Level Security.
+- **ما زال قالبًا:** محرك التشفير نفسه غير مربوط بعد (الصفوف تبقى
+  `queued` بصدق حتى يعمل `api.zeox.xyz`)، ردود Agent محلية موسومة
+  Preview، والدفع في Billing غير مربوط (الخطة الحالية من `profiles`).
 - **البطاقات متحركة:** دخول متدرج staggered، hover lift مع توهج
   spotlight يتبع المؤشر، عدّادات إحصائيات، أشرطة تقدم ورسم نشاط
   يتحركان عند الظهور — كلها `transform/opacity` وتحترم
@@ -100,11 +103,13 @@ Billing، Support (الأخيرة مقترحة). على الجوال قائمة 
 
 ### نقاط الربط لاحقًا
 
-1. **Supabase:** الـAuth والجداول (`profiles` و`protected_files`
-   و`api_keys`) مع RLS جاهزة كما أعلاه؛ المتبقي استبدال `DEMO_FILES`
-   في `src/dashboard/data.js` باستعلامات حقيقية من `protected_files`
-   دون تغيير الواجهات، والاحتفاظ بوسوم Preview حتى يكتمل ذلك.
-2. **محرك التشفير:** `POST https://api.zeox.xyz/protect` من قسم
+1. **Supabase (تم):** الـAuth والجداول (`profiles` و`user_settings`
+   و`protected_files` و`api_keys` و`support_tickets`) وBuckets
+   `user-uploads`/`protected-outputs` الخاصة مع RLS جاهزة — انظر
+   `supabase/migrations/20261223194956_website_auth_tables.sql` و
+   `supabase/migrations/20261223200348_website_db_storage_v2.sql`.
+   طبقة البيانات في `src/lib/zeoxApi.js`.
+2. **محرك التشفير (المتبقي):** `POST https://api.zeox.xyz/protect` من قسم
    Protection (الملف + اللغة + القوة + الخيارات)، والنتيجة تُحفظ في
    Latest مع رابط تنزيل.
 3. **Agent:** ربط نموذج ذكاء عبر API خاص بالموقع؛ واجهة المحادثة
