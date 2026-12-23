@@ -1,0 +1,207 @@
+// ============================================================
+// بيانات Zeox التجريبية (Preview) — مصدر واحد للحقيقة محليًا.
+// كل أرقام الـDashboard مشتقة من DEMO_FILES حتى تتسق مع Latest.
+// عند ربط قاعدة البيانات (Supabase) تُستبدل هذه البيانات
+// باستعلامات حقيقية دون تغيير واجهات الأقسام.
+// ============================================================
+
+export const LANGUAGES = [
+  { id: 'luajit', label: 'LuaJIT', ext: '.lua' },
+  { id: 'luau', label: 'Luau', ext: '.luau' },
+  { id: 'lua', label: 'Lua', ext: '.lua' },
+  { id: 'python', label: 'Python', ext: '.py' },
+  { id: 'javascript', label: 'JavaScript', ext: '.js' },
+];
+
+export const languageLabel = (id) =>
+  LANGUAGES.find((lang) => lang.id === id)?.label || id;
+
+export const detectLanguage = (fileName = '') => {
+  const ext = fileName.toLowerCase().split('.').pop();
+  if (ext === 'luau') return 'luau';
+  if (ext === 'py') return 'python';
+  if (ext === 'js' || ext === 'mjs' || ext === 'cjs' || ext === 'ts') return 'javascript';
+  if (ext === 'lua') return 'luau';
+  return null;
+};
+
+export const STRENGTHS = ['Maximum', 'Normal', 'Minimum'];
+
+const BASE_NAMES = [
+  ['main', 'luau'], ['loader', 'luau'], ['hub_ui', 'luau'], ['combat', 'luau'],
+  ['movement', 'luau'], ['esp_module', 'luau'], ['autofarm', 'luau'], ['quest_system', 'luau'],
+  ['inventory', 'lua'], ['pathfinding', 'lua'], ['anti_afk', 'luajit'], ['speed_engine', 'luajit'],
+  ['webhook_bot', 'python'], ['key_system', 'python'], ['discord_bridge', 'javascript'],
+  ['api_client', 'javascript'], ['config', 'luau'], ['teleport', 'luau'], ['aim_assist', 'luau'],
+  ['shop_gui', 'luau'], ['data_store', 'lua'], ['event_bus', 'javascript'], ['updater', 'python'],
+  ['kill_aura', 'luau'],
+];
+
+const EXT = { luajit: 'lua', luau: 'luau', lua: 'lua', python: 'py', javascript: 'js' };
+
+// توليد حتمي: 48 ملفًا موزعة على آخر ~55 يومًا من تاريخ اليوم
+function buildDemoFiles() {
+  const files = [];
+  const today = new Date();
+  today.setHours(12, 0, 0, 0);
+  for (let i = 0; i < 48; i += 1) {
+    const [base, language] = BASE_NAMES[i % BASE_NAMES.length];
+    const round = Math.floor(i / BASE_NAMES.length);
+    const name = `${base}${round ? `_v${round + 1}` : ''}.${EXT[language]}`;
+    const daysAgo = i < 3 ? i : Math.round((55 * ((i * 29) % 48)) / 47);
+    const date = new Date(today.getTime() - daysAgo * 86400000 - (i % 9) * 3600000);
+    const sizeKb = 18 + ((i * 137) % 940);
+    files.push({
+      id: `demo-${i + 1}`,
+      name,
+      language,
+      sizeBytes: sizeKb * 1024,
+      strength: STRENGTHS[i % 3],
+      status: i === 5 || i === 23 ? 'failed' : i === 1 ? 'processing' : 'success',
+      protectedAt: date.toISOString(),
+      outputName: name.replace(/(\.[^.]+)$/, '.zeox$1'),
+    });
+  }
+  return files.sort((a, b) => new Date(b.protectedAt) - new Date(a.protectedAt));
+}
+
+export const DEMO_FILES = buildDemoFiles();
+
+export const PLAN = {
+  name: 'Free',
+  monthlyLimit: 100,
+  maxFileMb: 5,
+};
+
+export const UPDATES = [
+  {
+    version: 'v2.4.0',
+    date: '2026-12-20',
+    tag: 'Protection',
+    title: 'Stronger Anti-Tamper checks',
+    changes: [
+      'New integrity canaries folded into the VM key',
+      'Hook detection for print / buffer tampering',
+      'Smaller output for large Luau files',
+    ],
+  },
+  {
+    version: 'v2.3.0',
+    date: '2026-12-12',
+    tag: 'Languages',
+    title: 'Python & JavaScript protection',
+    changes: [
+      'Python (.py) and JavaScript (.js) pipelines added',
+      'Automatic language detection from file extension',
+    ],
+  },
+  {
+    version: 'v2.2.1',
+    date: '2026-12-05',
+    tag: 'Fix',
+    title: 'VM stability fixes',
+    changes: [
+      'Fixed rare coroutine resume issue in Maximum mode',
+      'Faster builds for files under 100 KB',
+    ],
+  },
+  {
+    version: 'v2.2.0',
+    date: '2026-11-28',
+    tag: 'Protection',
+    title: 'Random VM builds',
+    changes: [
+      'Every build gets a unique opcode map',
+      'Per-string keystream encryption',
+    ],
+  },
+  {
+    version: 'v2.1.0',
+    date: '2026-11-18',
+    tag: 'Dashboard',
+    title: 'Latest files & history',
+    changes: ['Search and filter your protected files', 'Usage statistics on the dashboard'],
+  },
+];
+
+export const DOCS = [
+  {
+    id: 'getting-started',
+    title: 'Getting started',
+    body: 'Create an account, open Protection, drop your file, pick a language and strength, then press Protect. Your protected file appears in Latest when the build finishes.',
+  },
+  {
+    id: 'uploading',
+    title: 'Uploading a file',
+    body: 'Drag & drop or click to browse. Zeox reads the file name, size and extension locally and detects the language automatically. Free plan files can be up to 5 MB.',
+  },
+  {
+    id: 'languages',
+    title: 'Supported languages',
+    body: 'LuaJIT (.lua), Luau (.luau), Lua (.lua), Python (.py) and JavaScript (.js). Luau output runs in modern executors and Luau runtimes.',
+  },
+  {
+    id: 'strength',
+    title: 'Protection strength',
+    body: 'Maximum adds VM virtualization, Anti-Tamper and the heaviest encryption. Normal balances size and safety. Minimum keeps output smallest with light protection.',
+  },
+  {
+    id: 'api',
+    title: 'API',
+    body: 'The Zeox API will live at api.zeox.xyz. Create a key in API Keys, then POST your file with your chosen language and strength. Full reference ships with the API launch.',
+  },
+  {
+    id: 'faq',
+    title: 'FAQ',
+    body: 'Is my source stored? Files are processed for protection only. Can I re-protect a file? Yes — upload the original again. What if a build fails? Check Latest for the status and try Normal strength.',
+  },
+];
+
+export const AGENT_SUGGESTIONS = [
+  'Protect my file with Maximum strength',
+  'Explain Anti-Tamper in simple words',
+  'Edit my script and obfuscate it',
+  'Which language should I choose?',
+];
+
+export const DEFAULT_SETTINGS = {
+  displayName: 'Zeox User',
+  defaultLanguage: 'luau',
+  defaultStrength: 'Maximum',
+  notifications: true,
+  emailReports: false,
+  confirmDelete: true,
+  autoDownload: false,
+};
+
+export const SETTINGS_KEY = 'zeox-settings';
+
+export function loadSettings() {
+  try {
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    if (raw) return { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
+  } catch (e) {}
+  return { ...DEFAULT_SETTINGS };
+}
+
+export function formatBytes(bytes) {
+  if (!bytes && bytes !== 0) return '—';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+export function formatDate(iso) {
+  const date = new Date(iso);
+  return date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+export function timeAgo(iso) {
+  const diff = Date.now() - new Date(iso).getTime();
+  const hours = Math.floor(diff / 3600000);
+  if (hours < 1) return 'Just now';
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.floor(hours / 24);
+  if (days < 30) return `${days}d ago`;
+  return formatDate(iso);
+}

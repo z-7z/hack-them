@@ -2,39 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import PixelCanvas from './components/PixelCanvas.jsx';
 import { content } from './content.js';
 import { supabase, isSupabaseConfigured } from './lib/supabase.js';
-
-// أيقونة Discord (Clyde) — مسار SVG مرسوم، بدون صور خارجية
-function DiscordIcon({ className }) {
-  return (
-    <svg
-      className={className}
-      viewBox="0 0 24 24"
-      fill="currentColor"
-      aria-hidden="true"
-      focusable="false"
-    >
-      <path d="M20.317 4.3698a19.7913 19.7913 0 0 0-4.8851-1.5152.0741.0741 0 0 0-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.3933-.4058-.8742-.6177-1.2495a.077.077 0 0 0-.0785-.037 19.7363 19.7363 0 0 0-4.8852 1.515.0699.0699 0 0 0-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 0 0 .0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 0 0 .0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 0 0-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 0 1-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 0 1 .0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 0 1 .0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 0 1-.0066.1276 12.2986 12.2986 0 0 1-1.873.8914.0766.0766 0 0 0-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 0 0 .0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 0 0 .0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 0 0-.0312-.0286zM8.02 15.3312c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9555-2.4189 2.157-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.9555 2.4189-2.1569 2.4189zm7.9748 0c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9554-2.4189 2.1569-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.946 2.4189-2.1568 2.4189Z" />
-    </svg>
-  );
-}
-
-// أيقونتا الشمس والقمر لزر تبديل الثيم — SVG مرسومة
-function SunIcon({ className }) {
-  return (
-    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true" focusable="false">
-      <circle cx="12" cy="12" r="4" />
-      <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
-    </svg>
-  );
-}
-
-function MoonIcon({ className }) {
-  return (
-    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-      <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z" />
-    </svg>
-  );
-}
+import { Brand, DiscordIcon, InternalLink, ThemeToggle } from './components/ui.jsx';
+import DashboardApp, { SECTION_TITLES, sectionFromRoute } from './dashboard/DashboardApp.jsx';
+import HomeSections from './home/HomeSections.jsx';
 
 function EyeIcon({ className, crossed }) {
   return (
@@ -85,57 +55,6 @@ function useRoute() {
   return [route, navigate];
 }
 
-// رابط داخلي: تنقّل دون إعادة تحميل، ويحترم فتح تبويب جديد
-function InternalLink({ to, navigate, className, children, ...rest }) {
-  const onClick = (event) => {
-    if (
-      event.defaultPrevented ||
-      event.button !== 0 ||
-      event.metaKey ||
-      event.ctrlKey ||
-      event.shiftKey ||
-      event.altKey
-    ) {
-      return;
-    }
-    event.preventDefault();
-    navigate(to);
-  };
-  return (
-    <a href={to} className={className} onClick={onClick} {...rest}>
-      {children}
-    </a>
-  );
-}
-
-function ThemeToggle({ theme, onToggle }) {
-  return (
-    <button
-      type="button"
-      className="theme-toggle"
-      onClick={onToggle}
-      aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-      aria-pressed={theme === 'dark'}
-      title={theme === 'dark' ? 'Light mode' : 'Dark mode'}
-    >
-      {theme === 'dark' ? (
-        <SunIcon className="theme-icon" />
-      ) : (
-        <MoonIcon className="theme-icon" />
-      )}
-    </button>
-  );
-}
-
-function Brand({ navigate }) {
-  return (
-    <InternalLink to="/" navigate={navigate} className="brand" aria-label={content.brand}>
-      <span className="brand-mark" aria-hidden="true" />
-      {content.brand}
-    </InternalLink>
-  );
-}
-
 function SiteFooter() {
   return (
     <footer className="site-footer">
@@ -157,14 +76,13 @@ function SiteFooter() {
 function HomePage({ theme, toggleTheme, navigate, user }) {
   return (
     <>
-      <header className="nav">
+      <header className="nav nav-home">
         <Brand navigate={navigate} />
         <nav className="nav-links" aria-label="Primary">
-          {content.navLinks.map((link) => (
-            <a key={link} href="#">
-              {link}
-            </a>
-          ))}
+          <a href="#features">Features</a>
+          <a href="#languages">Languages</a>
+          <a href="#how">How</a>
+          <a href="#faq">FAQ</a>
         </nav>
         <div className="nav-actions">
           <ThemeToggle theme={theme} onToggle={toggleTheme} />
@@ -182,7 +100,7 @@ function HomePage({ theme, toggleTheme, navigate, user }) {
         </div>
       </header>
 
-      <div className="hero">
+      <div className="hero hero-home">
         <h1 className="headline">
           <span className="headline-muted">{content.headlineMuted}</span>
           <span className="headline-strong">{content.headlineStrong}</span>
@@ -199,7 +117,15 @@ function HomePage({ theme, toggleTheme, navigate, user }) {
         <p className="cta-hint" aria-live="polite">
           {user ? ' ' : 'Sign in to open your dashboard.'}
         </p>
+        <a className="scroll-hint" href="#features" aria-label="Scroll to features">
+          Scroll
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+            <path d="M5 9l7 7 7-7" />
+          </svg>
+        </a>
       </div>
+
+      <HomeSections navigate={navigate} user={user} />
 
       <SiteFooter />
     </>
@@ -475,60 +401,6 @@ function LoginPage({ theme, toggleTheme, navigate }) {
   );
 }
 
-function DashboardPage({ theme, toggleTheme, navigate, user, authChecked }) {
-  // إذا كان Supabase مفعّلًا ولا توجد جلسة، الدخول أولًا
-  useEffect(() => {
-    if (isSupabaseConfigured && authChecked && !user) {
-      navigate('/login', { replace: true });
-    }
-  }, [authChecked, user, navigate]);
-
-  const handleSignOut = async () => {
-    if (isSupabaseConfigured) await supabase.auth.signOut();
-    navigate('/', { replace: true });
-  };
-
-  return (
-    <>
-      <header className="nav nav-simple">
-        <Brand navigate={navigate} />
-        <div className="nav-actions">
-          <ThemeToggle theme={theme} onToggle={toggleTheme} />
-          <InternalLink to="/" navigate={navigate} className="btn btn-light btn-small">
-            Back home
-          </InternalLink>
-        </div>
-      </header>
-
-      <div className="hero">
-        <h1 className="headline">
-          <span className="headline-muted">Your</span>
-          <span className="headline-strong">Dashboard.</span>
-        </h1>
-        <p className="subtext">
-          {user
-            ? `Signed in as ${user.email || 'your account'}. The obfuscator dashboard is coming soon.`
-            : 'The obfuscator dashboard is coming soon — language selection and file uploads will live here.'}
-        </p>
-        {user ? (
-          <button type="button" className="btn btn-dark btn-cta" onClick={handleSignOut}>
-            Sign out
-          </button>
-        ) : (
-          <InternalLink to="/login" navigate={navigate} className="btn btn-dark btn-cta">
-            Go to Login
-          </InternalLink>
-        )}
-        <p className="cta-hint" aria-live="polite">
-          {' '}
-        </p>
-      </div>
-
-      <SiteFooter />
-    </>
-  );
-}
-
 function NotFoundPage({ theme, toggleTheme, navigate }) {
   return (
     <>
@@ -559,7 +431,7 @@ function NotFoundPage({ theme, toggleTheme, navigate }) {
 const PAGE_TITLES = {
   '/': 'Zeox — Obfuscator Files',
   '/login': 'Login — Zeox',
-  '/dashboard': 'Dashboard — Zeox',
+  ...SECTION_TITLES,
 };
 
 export default function App() {
@@ -603,23 +475,30 @@ export default function App() {
 
   return (
     <main className="page">
-      <section className="card">
+      <section className={`card${sectionFromRoute(route) ? ' card-dash' : ''}`}>
         <PixelCanvas theme={theme} />
+        <div
+          className="page-transition"
+          key={sectionFromRoute(route) ? 'dashboard' : route}
+        >
         {route === '/' ? (
           <HomePage theme={theme} toggleTheme={toggleTheme} navigate={navigate} user={user} />
         ) : route === '/login' ? (
           <LoginPage theme={theme} toggleTheme={toggleTheme} navigate={navigate} />
-        ) : route === '/dashboard' ? (
-          <DashboardPage
-            theme={theme}
-            toggleTheme={toggleTheme}
+        ) : sectionFromRoute(route) ? (
+          <DashboardApp
+            route={route}
             navigate={navigate}
+            theme={theme}
+            setTheme={setTheme}
+            toggleTheme={toggleTheme}
             user={user}
             authChecked={authChecked}
           />
         ) : (
           <NotFoundPage theme={theme} toggleTheme={toggleTheme} navigate={navigate} />
         )}
+        </div>
       </section>
     </main>
   );

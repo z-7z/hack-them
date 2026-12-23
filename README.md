@@ -26,9 +26,17 @@ npm run preview  # معاينة البناء
 
 ## الصفحات والمسارات
 
-- `/` — الصفحة الرئيسية.
+- `/` — صفحة هبوط غنية قابلة للتمرير: Hero ثم Features واللغات الخمس
+  وHow it works ومعاينة Dashboard/Agent وUpdates وFAQ وCTA أخير، بشريط
+  علوي لاصق وبطاقات تظهر عند التمرير.
 - `/login` — تسجيل الدخول وإنشاء الحساب (Discord OAuth أو بريد/كلمة مرور).
-- `/dashboard` — صفحة مؤقتة حاليًا (مكان محجوز) حتى يُبنى الـdashboard.
+- `/dashboard` — تطبيق Dashboard كامل بأقسام حقيقية (قالب إلى أن تُربط
+  قاعدة البيانات)، ولكل قسم مساره: `/dashboard/settings`،
+  `/dashboard/protection`، `/dashboard/latest`، `/dashboard/updates`،
+  `/dashboard/about`، `/dashboard/docs`، `/dashboard/agent`،
+  `/dashboard/api-keys`، `/dashboard/billing`، `/dashboard/support`.
+  التنقّل بين الصفحات والأقسام بأنميشن انتقال ناعم (fade/slide/scale)
+  يحترم `prefers-reduced-motion`.
 
 التوجيه بالمسار الحقيقي (History API) دون مكتبة. عند النشر يجب أن يدعم
 المضيف **SPA fallback** (إعادة كتابة كل المسارات إلى `index.html`) حتى
@@ -62,13 +70,44 @@ npm run preview  # معاينة البناء
 > لا تضع مفاتيح سرية (service role) في متغيرات الواجهة أبدًا —
 > مفتاح `anon` فقط، مع تفعيل Row Level Security على الجداول.
 
+## الـDashboard: ما يعمل محليًا وما هو قالب
+
+الشريط الجانبي بالترتيب: Dashboard، Settings — فاصل — Protection،
+Latest، Updates — فاصل — About Us، Docs، Agent — فاصل — API Keys،
+Billing، Support (الأخيرة مقترحة). على الجوال قائمة منزلقة بزر همبرغر.
+
+- **يعمل محليًا فعليًا:** التنقّل والروابط المباشرة، Settings تُحفظ في
+  `localStorage` وتُطبّق فورًا (الاسم، اللغة/القوة الافتراضية، الثيم،
+  الإشعارات، تأكيد الحذف)، رفع ملف في Protection يقرأ الاسم/الحجم
+  ويكتشف اللغة من الامتداد، بحث/فلترة/ترتيب/حذف Latest، بحث Docs،
+  محادثة Agent مع إرفاق ملف، إنشاء/إخفاء/حذف مفاتيح API محليًا.
+- **قالب موسوم Preview:** الإحصائيات وLatest من بيانات تجريبية واحدة
+  في `src/dashboard/data.js` (مصدر واحد للحقيقة، الأرقام مشتقة منها)،
+  زر Protect لا يشغّل محركًا بعد، ردود Agent محلية، مفاتيح API ليست
+  حقيقية، الدفع في Billing غير مربوط، تذاكر Support لا تُرسل.
+- **البطاقات متحركة:** دخول متدرج staggered، hover lift مع توهج
+  spotlight يتبع المؤشر، عدّادات إحصائيات، أشرطة تقدم ورسم نشاط
+  يتحركان عند الظهور — كلها `transform/opacity` وتحترم
+  `prefers-reduced-motion`.
+
+### نقاط الربط لاحقًا
+
+1. **Supabase:** تفعيل Auth كما في الأسفل، ثم جداول `profiles` و
+   `protected_files` و`api_keys` مع RLS، واستبدال `DEMO_FILES` في
+   `src/dashboard/data.js` باستعلامات حقيقية دون تغيير الواجهات.
+2. **محرك التشفير:** `POST https://api.zeox.xyz/protect` من قسم
+   Protection (الملف + اللغة + القوة + الخيارات)، والنتيجة تُحفظ في
+   Latest مع رابط تنزيل.
+3. **Agent:** ربط نموذج ذكاء عبر API خاص بالموقع؛ واجهة المحادثة
+   والإرفاق جاهزة في `src/dashboard/sections-extra.jsx`.
+
 ## فكرة الموقع
 
 - لغات التشفير: LuaJIT وLuau وLua وPython وJavaScript (اختيار اللغة
   سيكون داخل الـdashboard لاحقًا، لا في الصفحة الرئيسية).
 - زر **Login** يفتح `/login` وزر **Open Dashboard** يمرّ بالدخول أولًا
-  (أو يفتح `/dashboard` مباشرة عند وجود جلسة). الـdashboard نفسه صفحة
-  مؤقتة حاليًا، دون محرك فعلي أو رفع ملفات بعد.
+  (أو يفتح `/dashboard` مباشرة عند وجود جلسة). الـdashboard مبني
+  بأقسامه، ومحرك التشفير نفسه يُربط لاحقًا عبر `api.zeox.xyz`.
 - شارة **Powered by Discord** في أسفل الصفحة (بيضاء على الضوئي، داكنة
   على الداكن) وزر **Join Discord** في الشريط العلوي، ولوغو Discord
   أحادي اللون: أسود على الضوئي وأبيض على الداكن.
