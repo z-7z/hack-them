@@ -5,6 +5,7 @@ import { supabase, isSupabaseConfigured } from './lib/supabase.js';
 import { Brand, DiscordIcon, InternalLink, ThemeToggle } from './components/ui.jsx';
 import DashboardApp, { SECTION_TITLES, sectionFromRoute } from './dashboard/DashboardApp.jsx';
 import HomeSections from './home/HomeSections.jsx';
+import WorldPixelCanvas from './home/WorldPixelCanvas.jsx';
 
 function EyeIcon({ className, crossed }) {
   return (
@@ -123,41 +124,64 @@ function HomePage({ theme, toggleTheme, navigate, user }) {
         </div>
       </header>
 
-      <div className="hero hero-home">
-        <span className="hero-eyebrow"><span className="hero-dot" /> Luau, Lua &amp; LuaJIT protection</span>
-        <h1 className="headline">
-          <span className="headline-muted">{content.headlineMuted}</span>
-          <span className="headline-strong">{content.headlineStrong}</span>
-        </h1>
-        <p className="subtext">{content.subtext}</p>
-        <div className="hero-actions">
-          <InternalLink
-            to={user ? '/dashboard' : '/login'}
-            navigate={navigate}
-            className="btn btn-dark btn-cta"
-          >
-            {content.ctaLabel}
-          </InternalLink>
-          <a className="btn btn-light btn-cta hero-secondary" href="#protection">
-            See how protection works
-          </a>
+      <section className="hero-globe" aria-label="Zeox protection">
+        <WorldPixelCanvas />
+        <div className="hero-globe-shade" aria-hidden="true" />
+        <div className="hero-globe-meta">
+          <span>[ ZEOX — OBFUSCATOR FILES ]</span>
+          <span className="hero-globe-meta-right">Luau · Lua · LuaJIT protection</span>
         </div>
-        <p className="cta-hint" aria-live="polite">
-          {user ? 'Your dashboard is ready.' : 'Sign in with Discord or email to open your dashboard.'}
-        </p>
-        <ul className="hero-trust" aria-label="Zeox highlights">
-          <li><strong>VM</strong><span>Virtualization</span></li>
-          <li><strong>Anti-Tamper</strong><span>Integrity canaries</span></li>
-          <li><strong>Agent</strong><span>Edits &amp; protects</span></li>
-          <li><strong>API</strong><span>api.zeox.xyz</span></li>
-        </ul>
-        <a className="scroll-hint" href="#features" aria-label="Scroll to features">
-          Scroll
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-            <path d="M5 9l7 7 7-7" />
-          </svg>
-        </a>
-      </div>
+        <div className="hero-globe-bottom">
+          <div className="hero-globe-copy">
+            <h1 className="hero-globe-title">
+              Protection for
+              <span>every script.</span>
+            </h1>
+            <p className="hero-globe-sub">
+              Obfuscate Luau, Lua and LuaJIT files with VM virtualization,
+              Anti-Tamper and string encryption — from one dashboard.
+            </p>
+          </div>
+          <div className="hero-globe-side">
+            <p>
+              One dashboard for every protected file: strengths, history,
+              an Agent and an API, wherever you ship your scripts.
+            </p>
+            <div className="hero-globe-actions">
+              <InternalLink
+                to={user ? '/dashboard' : '/login'}
+                navigate={navigate}
+                className="btn hero-globe-primary"
+              >
+                {content.ctaLabel}
+                <span aria-hidden="true">→</span>
+              </InternalLink>
+              <a className="btn hero-globe-secondary" href="#protection">
+                See how it works
+                <span aria-hidden="true">↗</span>
+              </a>
+            </div>
+            <p className="hero-globe-hint" aria-live="polite">
+              {user ? 'Your dashboard is ready.' : 'Sign in with Discord or email to open your dashboard.'}
+            </p>
+          </div>
+        </div>
+        <div className="hero-supporters" aria-label="Supported by">
+          <span className="hero-supporters-label">Supported by</span>
+          <span className="hero-supporter">
+            <DiscordIcon className="discord-icon" />
+            <strong>Discord</strong>
+            <em>Partner</em>
+          </span>
+          <span className="hero-supporter">
+            <svg className="vercel-mark" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">
+              <path d="M12 3.5 23 21H1L12 3.5Z" />
+            </svg>
+            <strong>Vercel</strong>
+            <em>Free support plan</em>
+          </span>
+        </div>
+      </section>
 
       <HomeSections navigate={navigate} user={user} />
 

@@ -478,3 +478,160 @@
 @media (max-width: 680px) {
   .hero-trust { display: grid; grid-template-columns: 1fr 1fr; gap: 18px 12px; }
 }
+
+/* ============================================================
+   Hero بروح صورة Nullgate: كوكب أرض بنقاط Pixel وتوهج أزرق
+   على لوح داكن، عنوان Inter كبير نظيف، وصف دعم أسفله.
+   اللوح داكن في الثيمين كما في المرجع. بلا 3D.
+   ============================================================ */
+.hero-globe {
+  position: relative;
+  z-index: 2;
+  width: min(1240px, calc(100% - 32px));
+  margin: clamp(14px, 2.6vh, 28px) auto 0;
+  min-height: min(760px, calc(100dvh - 120px));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 28px;
+  border: 1px solid rgba(147, 183, 255, 0.18);
+  color: #f4f7ff;
+  background:
+    radial-gradient(90% 70% at 88% -10%, rgba(64, 128, 255, 0.55), transparent 55%),
+    radial-gradient(70% 55% at 70% 0%, rgba(38, 84, 196, 0.42), transparent 60%),
+    linear-gradient(180deg, #0a1a3d 0%, #06122c 34%, #030711 68%, #01030a 100%);
+}
+.world-pixel-canvas {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.hero-globe-shade {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(180deg, transparent 34%, rgba(1, 3, 10, 0.55) 62%, rgba(1, 3, 10, 0.92) 100%);
+}
+.hero-globe-meta {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  justify-content: space-between;
+  gap: 18px;
+  padding: clamp(20px, 3.4vw, 36px) clamp(22px, 4vw, 48px) 0;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: rgba(214, 228, 255, 0.78);
+}
+.hero-globe-bottom {
+  position: relative;
+  z-index: 1;
+  margin-top: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(280px, 0.65fr);
+  align-items: end;
+  gap: clamp(28px, 5vw, 80px);
+  padding: clamp(180px, 34vh, 320px) clamp(22px, 4vw, 48px) clamp(26px, 4vh, 42px);
+}
+.hero-globe-title {
+  font-family: 'Inter', system-ui, sans-serif;
+  font-size: clamp(42px, 5.6vw, 76px);
+  font-weight: 500;
+  line-height: 1.04;
+  letter-spacing: -0.035em;
+  color: #ffffff;
+}
+.hero-globe-title span { display: block; }
+.hero-globe-sub {
+  margin-top: 20px;
+  max-width: 520px;
+  font-size: 15px;
+  line-height: 1.65;
+  color: rgba(224, 233, 255, 0.72);
+}
+.hero-globe-side p {
+  font-size: 14.5px;
+  line-height: 1.65;
+  color: rgba(224, 233, 255, 0.82);
+}
+.hero-globe-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 22px;
+}
+.hero-globe-primary,
+.hero-globe-secondary {
+  min-height: 50px;
+  padding: 14px 24px;
+  border-radius: 12px;
+  font-size: 14px;
+  gap: 10px;
+}
+.hero-globe-primary {
+  background: linear-gradient(180deg, #6ea8ff, #3d7bf5);
+  color: #ffffff;
+  border: 1px solid rgba(168, 200, 255, 0.65);
+}
+.hero-globe-primary:hover { opacity: 0.92; }
+.hero-globe-secondary {
+  background: rgba(6, 14, 34, 0.72);
+  color: #eef3ff;
+  border: 1px solid rgba(168, 200, 255, 0.35);
+}
+.hero-globe-secondary:hover { border-color: rgba(168, 200, 255, 0.7); }
+.hero-globe-hint {
+  margin-top: 14px;
+  font-size: 12.5px;
+  color: rgba(200, 216, 255, 0.6);
+}
+.hero-supporters {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px clamp(24px, 4vw, 52px);
+  padding: 20px clamp(22px, 4vw, 48px) clamp(22px, 3.4vh, 34px);
+  border-top: 1px solid rgba(147, 183, 255, 0.16);
+}
+.hero-supporters-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: rgba(200, 216, 255, 0.55);
+}
+.hero-supporter {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  color: #ffffff;
+}
+.hero-supporter strong { font-size: 17px; font-weight: 700; letter-spacing: -0.01em; }
+.hero-supporter em {
+  font-style: normal;
+  font-size: 12px;
+  color: rgba(200, 216, 255, 0.66);
+}
+.hero-supporter .discord-icon { width: 24px; height: 24px; }
+.vercel-mark { width: 20px; height: 20px; flex: none; }
+
+@media (max-width: 760px) {
+  .hero-globe {
+    width: calc(100% - 16px);
+    min-height: calc(100dvh - 150px);
+    border-radius: 24px;
+  }
+  .hero-globe-meta-right { display: none; }
+  .hero-globe-bottom {
+    grid-template-columns: 1fr;
+    gap: 26px;
+    padding-top: clamp(150px, 30vh, 240px);
+  }
+  .hero-globe-title { font-size: clamp(38px, 11vw, 52px); }
+  .hero-globe-actions .btn { flex: 1 1 100%; justify-content: center; }
+  .hero-supporters { gap: 12px 26px; }
+}
