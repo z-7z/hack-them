@@ -41,7 +41,7 @@ a {
   flex-direction: column;
 }
 
-.hands-canvas {
+.pixel-canvas {
   position: absolute;
   inset: 0;
   pointer-events: none;

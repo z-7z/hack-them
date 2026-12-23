@@ -1,11 +1,11 @@
-import HandsCanvas from './components/HandsCanvas.jsx';
+import PixelCanvas from './components/PixelCanvas.jsx';
 import { content } from './content.js';
 
 export default function App() {
   return (
     <main className="page">
       <section className="card">
-        <HandsCanvas />
+        <PixelCanvas />
 
         <header className="nav">
           <a className="brand" href="#" aria-label={content.brand}>
