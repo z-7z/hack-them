@@ -1,0 +1,44 @@
+# Website
+
+صفحة هبوط React + Vite: بطاقة بيضاء على خلفية رمادية فاتحة، عنوان بخط
+**Bodoni Moda**، ويدان نقطيتان (ASCII / halftone) مرسومتان بـ Canvas
+تتقابلان نحو المنتصف وتتحركان باستمرار (تموّج، تفكّك وتجمّع،
+اقتراب وابتعاد)، مع تفاعل خفيف مع مؤشر الفأرة ودعم
+`prefers-reduced-motion`.
+
+## التشغيل
+
+```bash
+npm install
+npm run dev      # تطوير
+npm run build    # بناء إنتاجي في dist/
+npm run preview  # معاينة البناء
+```
+
+## تعديل النصوص والهوية
+
+كل النصوص (الاسم، الروابط، العنوان، زر CTA، الشعارات) في مكان واحد:
+`src/content.js`.
+
+## ربط Supabase لاحقًا
+
+الموقع يعمل حاليًا بدون قاعدة بيانات. عند تجهيز Supabase:
+
+1. انسخ `.env.example` إلى `.env`.
+2. ضع قيم مشروعك من لوحة Supabase (Project Settings → API):
+   - `VITE_SUPABASE_URL`
+   - `VITE_SUPABASE_ANON_KEY`
+3. استخدم العميل الجاهز في `src/lib/supabase.js`:
+
+   ```js
+   import { supabase, isSupabaseConfigured } from './lib/supabase.js';
+
+   if (isSupabaseConfigured) {
+     const { data, error } = await supabase.from('your_table').select('*');
+   }
+   ```
+
+   إذا لم تُضبط المتغيرات يبقى `supabase` بقيمة `null` ولا ينكسر التشغيل.
+
+> لا تضع مفاتيح سرية (service role) في `.env` الخاص بالواجهة أبدًا —
+> مفتاح `anon` فقط، مع تفعيل Row Level Security على الجداول.

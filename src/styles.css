@@ -1,0 +1,237 @@
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  background: #e8e9e9;
+  color: #111113;
+  -webkit-font-smoothing: antialiased;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.page {
+  min-height: 100dvh;
+  padding: clamp(10px, 2vw, 22px);
+  background:
+    radial-gradient(120% 90% at 50% 0%, #f0f1f1 0%, #e8e9e9 55%, #e2e3e3 100%);
+}
+
+.card {
+  position: relative;
+  overflow: hidden;
+  min-height: calc(100dvh - clamp(20px, 4vw, 44px));
+  background: #fdfdfd;
+  border-radius: clamp(14px, 1.6vw, 22px);
+  box-shadow:
+    0 1px 2px rgba(16, 17, 19, 0.05),
+    0 24px 60px -24px rgba(16, 17, 19, 0.22);
+  display: flex;
+  flex-direction: column;
+}
+
+.hands-canvas {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* ---------- الشريط العلوي ---------- */
+.nav {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(18px, 3.2vw, 44px);
+  padding: clamp(18px, 3vh, 30px) 24px 0;
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  font-size: 13.5px;
+  letter-spacing: -0.01em;
+}
+
+.brand-mark {
+  width: 9px;
+  height: 13px;
+  border-radius: 50% 50% 50% 50% / 62% 62% 38% 38%;
+  background: #111113;
+  transform: rotate(18deg);
+  display: inline-block;
+}
+
+.nav-links {
+  display: flex;
+  gap: clamp(16px, 2.6vw, 38px);
+}
+
+.nav-links a {
+  color: #26272a;
+  transition: opacity 0.2s ease;
+}
+
+.nav-links a:hover {
+  opacity: 0.55;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.btn-dark {
+  background: #111113;
+  color: #fff;
+}
+
+.btn-dark:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 10px 24px -10px rgba(16, 17, 19, 0.55);
+}
+
+.btn-small {
+  padding: 8px 20px;
+  font-size: 12px;
+}
+
+/* ---------- العنوان ---------- */
+.hero {
+  position: relative;
+  z-index: 2;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding-top: clamp(48px, 13vh, 130px);
+  pointer-events: none;
+}
+
+.hero .btn {
+  pointer-events: auto;
+}
+
+.headline {
+  font-family: 'Bodoni Moda', 'Didot', 'Playfair Display', serif;
+  font-weight: 600;
+  font-size: clamp(34px, 4.6vw, 62px);
+  line-height: 1.08;
+  letter-spacing: -0.015em;
+}
+
+.headline span {
+  display: block;
+}
+
+.headline-muted {
+  color: #b9babc;
+  font-weight: 500;
+}
+
+.headline-strong {
+  color: #111113;
+}
+
+.subtext {
+  margin-top: 18px;
+  max-width: 340px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #8a8b8e;
+}
+
+.btn-cta {
+  margin-top: 26px;
+  padding: 11px 30px;
+  font-size: 13px;
+  border: 1px solid transparent;
+  background:
+    linear-gradient(#111113, #111113) padding-box,
+    linear-gradient(100deg, #f5c542 0%, #111113 30%, #111113 70%, #8b5cf6 100%)
+      border-box;
+}
+
+/* ---------- صف الشعارات ---------- */
+.logos {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 0 clamp(20px, 4vw, 56px) clamp(20px, 3.4vh, 34px);
+  flex-wrap: wrap;
+}
+
+.logo-item {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: #1c1d1f;
+  opacity: 0.88;
+  white-space: nowrap;
+}
+
+.logo-item:nth-child(3n) {
+  font-weight: 500;
+  letter-spacing: 0.04em;
+}
+
+.logo-item:nth-child(4n) {
+  font-family: 'Bodoni Moda', serif;
+  font-size: 15px;
+}
+
+/* ---------- جوال ---------- */
+@media (max-width: 760px) {
+  .nav {
+    gap: 16px;
+    font-size: 11.5px;
+  }
+
+  .nav-links a:nth-child(n + 4) {
+    display: none;
+  }
+
+  .hero {
+    padding-top: clamp(40px, 9vh, 80px);
+  }
+
+  .logos {
+    justify-content: center;
+    gap: 14px 20px;
+  }
+
+  .logo-item:nth-child(n + 5) {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn {
+    transition: none;
+  }
+}
