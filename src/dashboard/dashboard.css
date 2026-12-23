@@ -280,39 +280,23 @@ summary:focus-visible {
   min-height: 42px;
 }
 
-/* ---------- البطاقات الزجاجية ----------
-   زجاج خفيف بلا حواف ولا حدود، بلمعة وردي وسماوي مسطحة
-   مثل زر Open Dashboard: بلا 3D ولا رفع ولا ظلال،
-   والحركة ظهور متدرج وhover يزيد اللمعة فقط. */
+/* ---------- البطاقات ----------
+   اتجاه Linear/Vercel وStripe Product UI: سطح صلب أفتح قليلًا
+   من الخلفية وحد شعري 1px، بلا زجاج أو لمعة أو ظل أو رفع.
+   hover يبرز الحد والسطح فقط. */
 .dash-card {
   position: relative;
   padding: 22px;
-  border: none;
-  border-radius: 20px;
-  background-image: var(--glass-shine);
-  background-color: var(--glass-bg);
-  backdrop-filter: blur(16px) saturate(1.5);
-  -webkit-backdrop-filter: blur(16px) saturate(1.5);
+  border: 1px solid var(--card-border);
+  border-radius: 14px;
+  background: var(--surface-card);
   box-shadow: none;
-  transition: background-color 0.35s ease;
+  transition: background-color 0.25s ease, border-color 0.25s ease;
   overflow: hidden;
 }
 
-.dash-card::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
-  background: var(--glass-shine-hover);
-  opacity: 0;
-  transition: opacity 0.35s ease;
-}
-
 @media (hover: hover) {
-  .dash-card:hover::after {
-    opacity: 1;
-  }
+  .dash-card:hover { border-color: var(--card-border-hover); background: var(--surface-hover); }
 }
 
 /* دخول متدرج */
@@ -457,7 +441,7 @@ summary:focus-visible {
   justify-content: center;
   border-radius: 13px;
   border: none;
-  background: var(--glass-soft);
+  background: var(--surface-soft);
   color: var(--text);
   margin-bottom: 8px;
 }
@@ -1498,7 +1482,8 @@ summary:focus-visible {
 }
 
 .plan-current {
-  background-image: var(--glass-shine-hover);
+  border-color: var(--card-border-hover);
+  background: var(--surface-hover);
 }
 
 .plan-price {
@@ -1872,8 +1857,7 @@ button.chip-soon:hover {
 .protect-steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; list-style: none; margin-bottom: 18px; }
 .protect-steps li {
   display: flex; align-items: center; gap: 13px; padding: 16px 18px;
-  border: none; border-radius: 16px; background-image: var(--glass-shine); background-color: var(--glass-bg);
-  backdrop-filter: blur(14px) saturate(1.5); -webkit-backdrop-filter: blur(14px) saturate(1.5);
+  border: 1px solid var(--card-border); border-radius: 14px; background: var(--surface-card);
   box-shadow: none;
 }
 .protect-steps li > span {
