@@ -24,35 +24,51 @@ npm run preview  # معاينة البناء
 كل النصوص (الاسم، الروابط، العنوان، زر CTA، شارة Discord) في مكان واحد:
 `src/content.js`.
 
-## ربط Supabase لاحقًا
+## الصفحات والمسارات
 
-الموقع يعمل حاليًا بدون قاعدة بيانات. عند تجهيز Supabase:
+- `/` — الصفحة الرئيسية.
+- `/login` — تسجيل الدخول وإنشاء الحساب (Discord OAuth أو بريد/كلمة مرور).
+- `/dashboard` — صفحة مؤقتة حاليًا (مكان محجوز) حتى يُبنى الـdashboard.
 
-1. انسخ `.env.example` إلى `.env`.
-2. ضع قيم مشروعك من لوحة Supabase (Project Settings → API):
+التوجيه بالمسار الحقيقي (History API) دون مكتبة. عند النشر يجب أن يدعم
+المضيف **SPA fallback** (إعادة كتابة كل المسارات إلى `index.html`) حتى
+يعمل فتح `zeox.xyz/login` مباشرة؛ الإعداد جاهز لـ Vercel في
+`vercel.json` ولـ Netlify/Cloudflare Pages في `public/_redirects`،
+وعلى مضيف آخر فعّل ما يعادلها.
+
+## تفعيل تسجيل الدخول (Supabase Auth)
+
+صفحة `/login` مربوطة بـ Supabase Auth في الكود، لكنها **لا تعمل فعليًا**
+حتى تُضبط المتغيرات — قبلها تظهر رسالة واضحة أن الربط غير مفعّل.
+للتفعيل (المستخدم/Arena AI):
+
+1. في Supabase: **Authentication → Providers** فعّل **Email**، وفعّل
+   **Discord** وضع Client ID/Secret من
+   [Discord Developer Portal](https://discord.com/developers/applications)
+   (OAuth2 → Redirects: أضف
+   `https://<project-ref>.supabase.co/auth/v1/callback`).
+2. في Supabase: **Authentication → URL Configuration** ضع Site URL على
+   `https://zeox.xyz` وأضف Redirect URLs:
+   `https://zeox.xyz/dashboard` و`https://zeox.xyz/login`
+   (وأضف `http://localhost:5173/dashboard` للتطوير إن لزم).
+3. ضع في متغيرات بيئة المضيف (ومحليًا في `.env` من `.env.example`)
+   قيم المشروع من Project Settings → API:
    - `VITE_SUPABASE_URL`
    - `VITE_SUPABASE_ANON_KEY`
-3. استخدم العميل الجاهز في `src/lib/supabase.js`:
+4. أعد البناء/النشر. بعدها يعمل: Continue with Discord، والدخول
+   بالبريد، وإنشاء الحساب، واستعادة كلمة المرور، والنجاح يوجّه إلى
+   `/dashboard`.
 
-   ```js
-   import { supabase, isSupabaseConfigured } from './lib/supabase.js';
-
-   if (isSupabaseConfigured) {
-     const { data, error } = await supabase.from('your_table').select('*');
-   }
-   ```
-
-   إذا لم تُضبط المتغيرات يبقى `supabase` بقيمة `null` ولا ينكسر التشغيل.
-
-> لا تضع مفاتيح سرية (service role) في `.env` الخاص بالواجهة أبدًا —
+> لا تضع مفاتيح سرية (service role) في متغيرات الواجهة أبدًا —
 > مفتاح `anon` فقط، مع تفعيل Row Level Security على الجداول.
 
 ## فكرة الموقع
 
 - لغات التشفير: LuaJIT وLuau وLua وPython وJavaScript (اختيار اللغة
   سيكون داخل الـdashboard لاحقًا، لا في الصفحة الرئيسية).
-- زر **Open Dashboard** وزر **Login** في الشريط العلوي واجهة حاليًا:
-  الـdashboard وتسجيل الدخول قادمان، دون محرك فعلي أو رفع ملفات بعد.
+- زر **Login** يفتح `/login` وزر **Open Dashboard** يمرّ بالدخول أولًا
+  (أو يفتح `/dashboard` مباشرة عند وجود جلسة). الـdashboard نفسه صفحة
+  مؤقتة حاليًا، دون محرك فعلي أو رفع ملفات بعد.
 - شارة **Powered by Discord** في أسفل الصفحة (بيضاء على الضوئي، داكنة
   على الداكن) وزر **Join Discord** في الشريط العلوي، ولوغو Discord
   أحادي اللون: أسود على الضوئي وأبيض على الداكن.
