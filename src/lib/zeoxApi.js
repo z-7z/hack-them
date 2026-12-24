@@ -1,4 +1,5 @@
 import { supabase, isSupabaseConfigured } from './supabase.js';
+import { fetchWithFallback } from './apiFallback.js';
 import { dbToStrengthLabel, planInfoFor, strengthToDb } from '../dashboard/data.js';
 
 // طبقة البيانات الحقيقية لـ Zeox فوق Supabase.
@@ -93,71 +94,392 @@ export async function saveUserSettings(userId, ui) {
   }
 }
 
+/* ================= Protection engine (Zeox-Api) =================
+   الربط الحقيقي: POST /api/v1/{luau|lua|luajit|fivem} على api.zeox.xyz
+   أولًا، وعند فشل الاتصال أو 5xx تُجرَّب نسخة Railway الاحتياطية تلقائيًا
+   (نفس منطق Zeno). المصادقة بتوكن جلسة Supabase الحالي فقط — الخادم
+   يتحقق منه، ولا يوجد أي ZEOX_API_KEY في المتصفح أبدًا. */
+
+const PROTECTION_PRIMARY_BASE = (
+  import.meta.env.VITE_ZEOX_API_URL || 'https://api.zeox.xyz'
+).replace(/\/+$/, '');
+const PROTECTION_FALLBACK_BASE = (
+  import.meta.env.VITE_ZEOX_API_FALLBACK_URL ||
+  'https://zeox-api-production.up.railway.app'
+).replace(/\/+$/, '');
+const PROTECTION_API_BASES = [
+  ...new Set([PROTECTION_PRIMARY_BASE, PROTECTION_FALLBACK_BASE]),
+];
+const PROTECTION_LANGUAGES = ['luau', 'lua', 'luajit', 'fivem'];
+const PROTECTION_TIMEOUT_MS = 180_000;
+
+export class ProtectionError extends Error {
+  constructor(message, { code = null, status = null, fileId = null } = {}) {
+    super(message);
+    this.name = 'ProtectionError';
+    this.code = code;
+    this.status = status;
+    this.fileId = fileId;
+  }
+}
+
+async function sessionAccessToken(client) {
+  try {
+    const { data } = await client.auth.getSession();
+    return data?.session?.access_token || null;
+  } catch {
+    return null;
+  }
+}
+
+async function callProtectionEngine({ language, code, strength, options, filename, token }) {
+  if (!PROTECTION_LANGUAGES.includes(language)) {
+    throw new ProtectionError(`Unsupported language "${language}".`, {
+      code: 'INVALID_LANGUAGE',
+    });
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), PROTECTION_TIMEOUT_MS);
+  let response;
+  try {
+    response = await fetchWithFallback(
+      fetch,
+      PROTECTION_API_BASES,
+      `/api/v1/${language}`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+          'Idempotency-Key':
+            globalThis.crypto?.randomUUID?.() ||
+            `protect-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+        },
+        body: JSON.stringify({ code, strength, options: options || {}, filename }),
+        signal: controller.signal,
+      },
+    );
+  } catch (error) {
+    if (error?.name === 'AbortError') {
+      throw new ProtectionError(
+        'The protection engine took too long and the request timed out. Try again, or use a lower strength for very large files.',
+        { code: 'TIMEOUT' },
+      );
+    }
+    throw new ProtectionError(
+      'Could not reach the protection engine (api.zeox.xyz or the backup API). Check your connection and retry.',
+      { code: 'NETWORK_ERROR' },
+    );
+  } finally {
+    clearTimeout(timer);
+  }
+
+  const text = await response.text().catch(() => '');
+  let data = null;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    data = null;
+  }
+  if (!response.ok) {
+    const serverMessage =
+      data?.error?.message ||
+      (typeof data?.error === 'string' ? data.error : null) ||
+      data?.message ||
+      null;
+    const code = data?.error?.code || data?.code || null;
+    if (response.status === 401 || response.status === 403) {
+      throw new ProtectionError(
+        'The engine rejected your session. Sign out, sign in again, then retry.',
+        { code: code || 'UNAUTHORIZED', status: response.status },
+      );
+    }
+    if (response.status === 429) {
+      throw new ProtectionError(
+        'Too many protection requests right now. Wait a minute and retry.',
+        { code: code || 'RATE_LIMITED', status: response.status },
+      );
+    }
+    if (response.status === 503) {
+      throw new ProtectionError(
+        serverMessage || 'All protection slots are busy. Retry shortly.',
+        { code: code || 'BUSY', status: response.status },
+      );
+    }
+    throw new ProtectionError(
+      serverMessage ||
+        `Protection failed on the engine (HTTP ${response.status}). Retry, and check the language matches your runtime.`,
+      { code, status: response.status },
+    );
+  }
+  const output = typeof data?.output === 'string' ? data.output : '';
+  if (!output) {
+    throw new ProtectionError(
+      'The engine returned an empty output, so nothing was saved. Retry.',
+      { code: 'EMPTY_OUTPUT', status: response.status },
+    );
+  }
+  return data;
+}
+
+async function updateFileRow(client, userId, fileId, patch) {
+  const { error } = await client
+    .from('protected_files')
+    .update(patch)
+    .eq('id', fileId)
+    .eq('user_id', userId);
+  return error || null;
+}
+
 /**
- * يرفع الملف الأصلي إلى التخزين الخاص ويدرج صفًا بحالة queued.
- * محرك التشفير (api.zeox.xyz) غير مربوط بعد — الصف يبقى queued بصدق
- * ولا نُظهر نتيجة مزيفة. حدود الخطة تُفرض قبل القبول.
+ * حماية حقيقية من الطرف إلى الطرف:
+ *   uploading  — رفع الأصل للمخزن الخاص + إدراج الصف (queued لحظيًا فقط)
+ *   protecting — الصف processing واستدعاء محرك Zeox-Api فعليًا
+ *   done       — الناتج محفوظ في protected-outputs والصف protected
+ *   failed     — الصف failed مع رسالة صادقة، والإعادة على نفس الصف
+ * onProgress(stage) يُستدعى عند كل انتقال حقيقي. لا Queued أبدي:
+ * إما نتيجة، أو فشل مع Retry.
+ * existing: صف سابق (من Latest) لإعادة المحاولة دون صف/عدّ شهري جديد.
  */
-export async function uploadProtection({ user, plan, file, language, strength, options }) {
+export async function protectFile({
+  user,
+  plan,
+  file,
+  language,
+  strength,
+  options,
+  onProgress,
+  existing = null,
+}) {
   const client = requireClient();
-  const limits = planInfoFor(plan);
-  const maxBytes = limits.maxFileMb * 1024 * 1024;
-  if (file.size > maxBytes) {
-    throw new Error(
-      `"${file.name}" is over the ${limits.maxFileMb} MB limit on your ${limits.name} plan.`,
-    );
-  }
-  const monthStart = new Date();
-  monthStart.setDate(1);
-  monthStart.setHours(0, 0, 0, 0);
-  const { count, error: countError } = await client
-    .from('protected_files')
-    .select('id', { count: 'exact', head: true })
-    .eq('user_id', user.id)
-    .gte('created_at', monthStart.toISOString());
-  if (countError) throw countError;
-  if ((count || 0) >= limits.monthlyLimit) {
-    throw new Error(
-      `Monthly limit reached (${limits.monthlyLimit} files on ${limits.name}). Upgrade your plan to protect more files this month.`,
+  const progress = (stage) => {
+    try {
+      onProgress?.(stage);
+    } catch {
+      /* تجاهل أخطاء الواجهة */
+    }
+  };
+
+  // جلسة صالحة قبل أي رفع: بلا توكن سيرفض المحرك، فلا نترك صفًا عالقًا
+  const token = await sessionAccessToken(client);
+  if (!token) {
+    progress('failed');
+    throw new ProtectionError(
+      'Your session has expired. Sign in again, then retry protection.',
+      { code: 'NO_SESSION', fileId: existing?.id || null },
     );
   }
 
-  const fileId = crypto.randomUUID();
-  const outputName = deriveOutputName(file.name);
-  const inputPath = `${user.id}/${fileId}/${file.name}`;
+  let fileId = existing?.id || null;
+  let inputPath = existing?.inputPath || null;
+  const outputName = existing?.outputName || deriveOutputName(file.name);
+  let row = existing || null;
 
-  const { error: uploadError } = await client.storage
-    .from(UPLOADS_BUCKET)
-    .upload(inputPath, file, { upsert: false });
-  if (uploadError) {
-    throw new Error(`Upload failed: ${uploadError.message}`);
-  }
+  try {
+    if (!existing) {
+      const limits = planInfoFor(plan);
+      const maxBytes = limits.maxFileMb * 1024 * 1024;
+      if (file.size > maxBytes) {
+        throw new ProtectionError(
+          `"${file.name}" is over the ${limits.maxFileMb} MB limit on your ${limits.name} plan.`,
+          { code: 'FILE_TOO_LARGE' },
+        );
+      }
+      const monthStart = new Date();
+      monthStart.setDate(1);
+      monthStart.setHours(0, 0, 0, 0);
+      const { count, error: countError } = await client
+        .from('protected_files')
+        .select('id', { count: 'exact', head: true })
+        .eq('user_id', user.id)
+        .gte('created_at', monthStart.toISOString());
+      if (countError) throw countError;
+      if ((count || 0) >= limits.monthlyLimit) {
+        throw new ProtectionError(
+          `Monthly limit reached (${limits.monthlyLimit} files on ${limits.name}). Upgrade your plan to protect more files this month.`,
+          { code: 'MONTHLY_LIMIT' },
+        );
+      }
 
-  const { data, error } = await client
-    .from('protected_files')
-    .insert({
-      id: fileId,
-      user_id: user.id,
-      original_name: file.name,
-      output_name: outputName,
+      progress('uploading');
+      fileId = crypto.randomUUID();
+      inputPath = `${user.id}/${fileId}/${file.name}`;
+      const { error: uploadError } = await client.storage
+        .from(UPLOADS_BUCKET)
+        .upload(inputPath, file, { upsert: false });
+      if (uploadError) {
+        throw new ProtectionError(`Upload failed: ${uploadError.message}`, {
+          code: 'UPLOAD_FAILED',
+        });
+      }
+      const { data, error } = await client
+        .from('protected_files')
+        .insert({
+          id: fileId,
+          user_id: user.id,
+          original_name: file.name,
+          output_name: outputName,
+          language,
+          strength: strengthToDb(strength),
+          options: options || {},
+          // queued لحظية فقط: تُقلب processing فورًا قبل إرسال المحرك
+          status: 'queued',
+          input_size_bytes: file.size,
+          output_size_bytes: null,
+          input_path: inputPath,
+          output_path: null,
+          error_message: null,
+        })
+        .select()
+        .single();
+      if (error) {
+        await client.storage.from(UPLOADS_BUCKET).remove([inputPath]).catch(() => {});
+        throw new ProtectionError(`Could not start protection: ${error.message}`, {
+          code: 'INSERT_FAILED',
+        });
+      }
+      row = mapFileRow(data);
+    }
+
+    // من هنا المحرك يعمل فعلًا — لا انتظار في طابور وهمي
+    await updateFileRow(client, user.id, fileId, {
+      status: 'processing',
+      error_message: null,
       language,
       strength: strengthToDb(strength),
       options: options || {},
-      status: 'queued',
-      input_size_bytes: file.size,
-      output_size_bytes: null,
-      input_path: inputPath,
-      output_path: null,
-    })
-    .select()
-    .single();
+    });
+    progress('protecting');
 
-  if (error) {
-    // تنظيف الملف المرفوع حتى لا يبقى أثر بلا صف مقابل
-    await client.storage.from(UPLOADS_BUCKET).remove([inputPath]).catch(() => {});
-    throw new Error(`Could not queue protection: ${error.message}`);
+    const code = await file.text();
+    if (!code.trim()) {
+      throw new ProtectionError(`"${file.name}" is empty — nothing to protect.`, {
+        code: 'EMPTY_FILE',
+        fileId,
+      });
+    }
+    const result = await callProtectionEngine({
+      language,
+      code,
+      strength,
+      options,
+      filename: file.name,
+      token,
+    });
+
+    // حفظ الناتج فعليًا ليظهر في Latest قابلًا للتنزيل
+    const outputBlob = new Blob([result.output], {
+      type: 'text/plain;charset=utf-8',
+    });
+    const outputPath = `${user.id}/${fileId}/${outputName}`;
+    let savedToLatest = true;
+    let warning = null;
+    const { error: outputUploadError } = await client.storage
+      .from(OUTPUTS_BUCKET)
+      .upload(outputPath, outputBlob, {
+        upsert: true,
+        contentType: 'text/plain;charset=utf-8',
+      });
+    if (outputUploadError) {
+      savedToLatest = false;
+      warning = `Protected, but saving to Latest failed (${outputUploadError.message}). Download the result now.`;
+    }
+    const rowError = await updateFileRow(client, user.id, fileId, {
+      status: savedToLatest ? 'protected' : 'failed',
+      output_path: savedToLatest ? outputPath : null,
+      output_name: outputName,
+      output_size_bytes: outputBlob.size,
+      error_message: warning,
+      completed_at: new Date().toISOString(),
+    });
+    if (rowError && savedToLatest) {
+      savedToLatest = false;
+      warning = `Protected, but updating Latest failed (${rowError.message}). Download the result now.`;
+    }
+
+    progress('done');
+    return {
+      ...(row || {}),
+      id: fileId,
+      userId: user.id,
+      name: file.name,
+      outputName,
+      language,
+      strength,
+      status: 'protected',
+      sizeBytes: file.size,
+      outputSizeBytes: outputBlob.size,
+      inputPath,
+      outputPath: savedToLatest ? outputPath : null,
+      errorMessage: warning,
+      options: options || {},
+      outputText: result.output,
+      savedToLatest,
+      warning,
+      engine: {
+        preset: result.preset || null,
+        compileVerified: result.compileVerified ?? null,
+        durationMs: result.durationMs ?? null,
+      },
+    };
+  } catch (error) {
+    progress('failed');
+    const failure =
+      error instanceof ProtectionError
+        ? error
+        : new ProtectionError(error?.message || 'Protection failed. Please retry.', {
+            fileId,
+          });
+    if (!failure.fileId) failure.fileId = fileId;
+    // فشل صادق على نفس الصف بدل Queued الأبدي — Retry يعيد على الصف نفسه
+    if (fileId) {
+      await updateFileRow(client, user.id, fileId, {
+        status: 'failed',
+        error_message: failure.message,
+        completed_at: new Date().toISOString(),
+      }).catch(() => {});
+    }
+    throw failure;
   }
-  return mapFileRow(data);
+}
+
+// اسم قديم محفوظ للتوافق — الآن يشغّل المحرك فعليًا لا يكتفي بالطابور
+export const uploadProtection = protectFile;
+
+/**
+ * إعادة محاولة صف موجود في Latest (failed أو queued عالق من قبل الربط):
+ * يُنزَّل الأصل من المخزن الخاص ويُعاد تشغيل المحرك على الصف نفسه.
+ */
+export async function retryProtection({ user, plan, file: row, onProgress }) {
+  const client = requireClient();
+  if (!row?.inputPath) {
+    throw new ProtectionError(
+      `The original upload for "${row?.name || 'this file'}" is no longer stored. Upload it again in Protection.`,
+      { code: 'NO_INPUT', fileId: row?.id || null },
+    );
+  }
+  onProgress?.('uploading');
+  const { data: blob, error } = await client.storage
+    .from(UPLOADS_BUCKET)
+    .download(row.inputPath);
+  if (error || !blob) {
+    onProgress?.('failed');
+    throw new ProtectionError(
+      `Could not read the stored original: ${error?.message || 'not found'}. Upload it again in Protection.`,
+      { code: 'INPUT_DOWNLOAD_FAILED', fileId: row.id },
+    );
+  }
+  const file = new File([blob], row.name, { type: 'text/plain' });
+  return protectFile({
+    user,
+    plan,
+    file,
+    language: row.language,
+    strength: row.strength,
+    options: row.options || {},
+    onProgress,
+    existing: row,
+  });
 }
 
 export async function deleteUserFile(file) {
@@ -182,7 +504,7 @@ export async function getProtectedDownloadUrl(file) {
   if (!file?.outputPath) return null;
   const { data, error } = await client.storage
     .from(OUTPUTS_BUCKET)
-    .createSignedUrl(file.outputPath, 60);
+    .createSignedUrl(file.outputPath, 60, { download: file.outputName || true });
   if (error) throw error;
   return data.signedUrl;
 }

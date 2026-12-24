@@ -24,7 +24,8 @@ import {
   fetchUserFiles,
   fetchUserSettings,
   saveUserSettings,
-  uploadProtection,
+  protectFile,
+  retryProtection,
   deleteUserFile,
   getProtectedDownloadUrl,
 } from '../lib/zeoxApi.js';
@@ -317,8 +318,10 @@ export default function DashboardApp({ route, navigate, theme, setTheme, user, a
     setFiles,
     planInfo,
     refreshFiles,
-    protectFile: ({ file, language, strength, options }) =>
-      uploadProtection({ user, plan: profile?.plan, file, language, strength, options }),
+    protectFile: ({ file, language, strength, options, onProgress, existing }) =>
+      protectFile({ user, plan: profile?.plan, file, language, strength, options, onProgress, existing }),
+    retryFile: ({ file, onProgress }) =>
+      retryProtection({ user, plan: profile?.plan, file, onProgress }),
     deleteFile: deleteUserFile,
     downloadFile: getProtectedDownloadUrl,
   };

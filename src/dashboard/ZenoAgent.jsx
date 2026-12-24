@@ -236,21 +236,170 @@ function stepsOf(message) {
 /* ---------- فهم الطلب: أي أدوات حقيقية يحتاج؟ ---------- */
 const URL_RE = /https?:\/\/[^\s<>"')\]]+/i;
 const FILE_RE = /[\w.-]+\.(?:lua|luau|txt|md|json|js|ts)\b/i;
-const EDIT_RE = /\b(edit|fix|modify|rewrite|refactor|update|change)\b|عدّل|عدل|اصلح|أصلح|غيّر|غير/i;
 const SEARCH_RE = /\b(search|find|grep|look for)\b|ابحث|بحث|دور على/i;
 const TEST_RE = /\b(test|tests|check|compile|verify|run it)\b|فحص|اختبر|تحقق/i;
 const SHELL_RE = /\b(run|execute|shell|command|terminal)\b|شغّل|شغل|أمر|امر/i;
-/* طلب ملف مرفق للتنزيل: إنشاء/إرفاق/إرسال ملف أو كود داخل ملف */
-const CREATE_FILE_RE =
-  /\b(attach|create|make|generate|send|give|write)\b[^.\n]{0,40}\bfile\b|\bfile\b[^.\n]{0,30}\b(attach|download|send)\b|code in a file|ارفق|أرفق|مرفق|انشئ\s*ملف|أنشئ\s*ملف|اصنع\s*ملف|سوي\s*ملف|سوّي\s*ملف|اعمل\s*ملف|ارسل\s*ملف|أرسل\s*ملف|ابعت\s*ملف|ملف\s*للتنزيل|كود\s*في\s*ملف|حطه\s*في\s*ملف|حطّه\s*في\s*ملف|جهز\s*ملف|جهّز\s*ملف/i;
 
-function suggestedFileName(prompt) {
+/* ---------- كشف نية الملفات (واسع، عربي/إنجليزي) ----------
+   طلب إنشاء/تعديل حقيقي يجب أن يستدعي أداة الملف فعليًا قبل أي رد
+   نصي، والرد النهائي يُبنى حتميًا من نتيجة الأداة — لا من chat.
+   نطبّع العربية (همزات/تشكيل/تطويل) حتى لا تفلت صيغ مثل «سوّي». */
+function normalizePrompt(prompt = '') {
+  return String(prompt)
+    .replace(/[\u064B-\u0652\u0640]/g, '')
+    .replace(/[أإآ]/g, 'ا')
+    .replace(/ى/g, 'ي')
+    .toLowerCase();
+}
+
+const CREATE_VERB_RE =
+  /(?:^|\s)(?:ابني|ابن|تبني|سوي|سو|تسوي|اكتب|تكتب|اصنع|تصنع|انشئ|انشا|اعمل|جهز|ضيف|تضيف|اضف|ارفق|ارسل|ابعت|حط|ولد|صمم|برمج|ابدا)(?:لي|لنا)?(?:\s|$)|\b(create|make|build|write|generate|add|attach|send|give me|code|develop|implement|design)\b/;
+const CREATE_STRONG_NOUN_RE =
+  /(ملف|سكربت|نظام|مورد|مشروع)|\b(file|script|system|resource|project)\b/;
+const CREATE_NOUN_RE =
+  /(ملف|سكربت|كود|نظام|مورد|مشروع|داله|واجهه|قائمه|متجر|لعبه|تطبيق|بوت|خاصيه|زر)|\b(file|script|code|system|resource|project|function|module|menu|gui|shop|game|app|bot|feature|button|luau|lua|fivem)\b/;
+const EDIT_VERB_RE =
+  /(?:^|\s)(?:ضيف|تضيف|اضف|احذف|امسح|شيل|غير|بدل|اصلح|تصلح|حسن|طور|عدل|تعدل|حدث|رتب|نظف|اكمل|كمل|خليه|خليها)(?:ه|ها|لي)?(?:\s|$)|\b(add|remove|delete|change|fix|improve|edit|modify|update|refactor|rewrite|optimi[sz]e|complete|clean up)\b/;
+const EXPLICIT_NEW_RE =
+  /(ملف جديد|سكربت جديد|نظام جديد|مورد جديد|من الصفر|ملف ثاني|ملف اخر)|\b(new file|new script|new system|new resource|another file|from scratch)\b/;
+const EXISTING_REF_RE =
+  /(الملف المفتوح|هذا الملف|الملف الحالي|في الملف|علي الملف|على الملف|داخل الملف|نفس الملف)|\b(open file|this file|the file|current file)\b/;
+const EDITOR_REF_RE = /(في المحرر|داخل المحرر|للمحرر)|\b(in the editor|into the editor|to the editor)\b/;
+const QUESTION_RE =
+  /^(كيف|ما هو|ما هي|ماهو|اشرح|ليه|لماذا|وش يعني|ايش يعني)|\b(how does|how do|what is|what does|why does|explain)\b|اشرح لي|فهمني/;
+const FIVEM_RE = /\bfivem\b|citizenfx|فايف ?ام|فايفم/;
+
+/**
+ * يقرر: إنشاء ملف جديد، أم تعديل هدف موجود (ملف مفتوح حتى لو فارغ،
+ * أو مرفق، أو كود داخل الرسالة)، أم طلب عادي يذهب للمحادثة.
+ * «ضيف نظام/مورد/ملف» إنشاء، و«ضيف زر/خاصية» على ملف مفتوح تعديل.
+ */
+export function detectZenoFileIntent(prompt, { hasTarget = false } = {}) {
+  const t = normalizePrompt(prompt);
+  const fivemResource =
+    FIVEM_RE.test(t) &&
+    (/(مورد|نظام|سكربت)/.test(t) ||
+      /\b(resource|system|script)\b/.test(t) ||
+      (CREATE_VERB_RE.test(t) && /\b(client|server|fxmanifest)\b|كلاينت|سيرفر/.test(t)));
+  const explicitNew = EXPLICIT_NEW_RE.test(t) || fivemResource;
+  const createVerb = CREATE_VERB_RE.test(t);
+  const strongNoun = CREATE_STRONG_NOUN_RE.test(t);
+  const noun = CREATE_NOUN_RE.test(t);
+  const editVerb = EDIT_VERB_RE.test(t);
+  const editorRef = EDITOR_REF_RE.test(t);
+  const existingRef = EXISTING_REF_RE.test(t);
+  const attachAsk = /(ارفق|مرفق|للتنزيل)/.test(t) || /\b(attach|downloadable)\b/.test(t);
+
+  /* سؤال/شرح بلا طلب ملف صريح: محادثة عادية، لا أداة ملف */
+  if (QUESTION_RE.test(t) && !editorRef && !attachAsk && !explicitNew) {
+    return { kind: null, fivemResource: false };
+  }
+  if (fivemResource && (createVerb || explicitNew)) {
+    return { kind: 'create', fivemResource: true };
+  }
+  if (explicitNew && (createVerb || noun || editorRef)) {
+    return { kind: 'create', fivemResource };
+  }
+  /* إشارة لملف موجود + هدف فعلي: تعديل (Diff معلّق)، لا ملف جديد */
+  if (hasTarget && existingRef && (editVerb || createVerb)) {
+    return { kind: 'edit', fivemResource: false };
+  }
+  if (hasTarget && editVerb && !(createVerb && strongNoun)) {
+    return { kind: 'edit', fivemResource: false };
+  }
+  if (
+    (createVerb && (noun || editorRef || attachAsk)) ||
+    (editorRef && noun) ||
+    attachAsk
+  ) {
+    return { kind: 'create', fivemResource };
+  }
+  if (hasTarget && editVerb) return { kind: 'edit', fivemResource: false };
+  return { kind: null, fivemResource: false };
+}
+
+/* خطة الملفات: مورد FiveM = fxmanifest + server + client (يُفتح client أخيرًا) */
+function plannedFiles(prompt, intent, workspaceLanguage = 'luau') {
+  if (intent?.fivemResource) {
+    return [
+      { name: 'fxmanifest.lua', role: 'the FiveM fxmanifest.lua manifest (fx_version, game, client_scripts and server_scripts listing client.lua and server.lua)' },
+      { name: 'server.lua', role: 'the FiveM server-side server.lua' },
+      { name: 'client.lua', role: 'the FiveM client-side client.lua' },
+    ];
+  }
+  return [{ name: suggestedFileName(prompt, workspaceLanguage), role: '' }];
+}
+
+/* استخراج ملفات حقيقية من رد createfile بأشكاله الشائعة.
+   لا محتوى فعلي = لا ملف، ولا ندّعي غير ذلك. */
+function createdFilesFrom(data, fallbackName) {
+  const raw = Array.isArray(data?.files)
+    ? data.files
+    : data?.file
+      ? [data.file]
+      : data && (typeof data.content === 'string' || typeof data.code === 'string')
+        ? [data]
+        : [];
+  return raw
+    .map((file) => {
+      const content =
+        typeof file?.content === 'string'
+          ? file.content
+          : typeof file?.code === 'string'
+            ? file.code
+            : '';
+      const name = file?.name || file?.filename || fallbackName;
+      if (!name || !content.trim()) return null;
+      return {
+        name,
+        content,
+        bytes: file.bytes ?? new Blob([content]).size,
+        mime: file.mime || 'text/plain',
+        language: file.language || languageOf(name),
+      };
+    })
+    .filter(Boolean);
+}
+
+/* Diff محلي بسيط إن لم يرجع الخادم diff — حتى يراجع المستخدم قبل Accept */
+function makeLineDiff(before = '', after = '') {
+  const a = String(before).split('\n');
+  const b = String(after).split('\n');
+  if (a.length > 500 || b.length > 500) {
+    return `--- before (${a.length} lines)\n+++ after (${b.length} lines)`;
+  }
+  const dp = Array.from({ length: a.length + 1 }, () => new Array(b.length + 1).fill(0));
+  for (let i = a.length - 1; i >= 0; i -= 1) {
+    for (let j = b.length - 1; j >= 0; j -= 1) {
+      dp[i][j] = a[i] === b[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+    }
+  }
+  const out = [];
+  let i = 0;
+  let j = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) { out.push(`  ${a[i]}`); i += 1; j += 1; }
+    else if (dp[i + 1][j] >= dp[i][j + 1]) { out.push(`- ${a[i]}`); i += 1; }
+    else { out.push(`+ ${b[j]}`); j += 1; }
+  }
+  while (i < a.length) { out.push(`- ${a[i]}`); i += 1; }
+  while (j < b.length) { out.push(`+ ${b[j]}`); j += 1; }
+  return out.join('\n');
+}
+
+/* حماية أخيرة: رد chat عادي لا يجوز أن يدّعي إنشاء/تعديل لم يحدث */
+const FALSE_CLAIM_RE =
+  /(انشات|أنشأت|تم انشاء|تم إنشاء|ارفقت|أرفقت|تم ارفاق|عدلت الملف|تم تعديل الملف|طبقت التعديل)|\b(i(?:'ve| have)? (?:created|attached|edited|updated) (?:the|a|your) file|created and attached|attached above|file (?:has been|was) (?:created|attached|updated))\b/i;
+
+function suggestedFileName(prompt, workspaceLanguage = 'luau') {
   const named = prompt.match(/[\w.-]+\.(?:luau|lua|txt|md|json|js|ts|html|css|csv|xml|ya?ml|toml|cfg|ini)\b/i);
   if (named) return named[0];
   if (/\bjson\b/i.test(prompt)) return 'zeno-file.json';
   if (/\b(markdown|readme)\b/i.test(prompt)) return 'zeno-file.md';
-  if (/\bfivem\b|citizenfx/i.test(prompt)) return 'client.lua';
-  if (/\blua\b(?!u)/i.test(prompt)) return 'main.lua';
+  if (/\bfivem\b|citizenfx|فايف ?ام/i.test(prompt) || workspaceLanguage === 'fivem') return 'client.lua';
+  if (/luau/i.test(prompt)) return 'main.luau';
+  if (/\blua\b|luajit/i.test(prompt)) return 'main.lua';
+  if (workspaceLanguage === 'lua' || workspaceLanguage === 'luajit') return 'main.lua';
   return 'main.luau';
 }
 
@@ -523,7 +672,8 @@ function EditResult({ edit, onAccept, onReject, onOpen }) {
       <p className="zeno-edit-title">
         <ZIcon name="edit" className="zeno-icon zeno-icon-sm" />
         <span>
-          Edited <code>{edit.name}</code>
+          Proposed edit to <code>{edit.name}</code>
+          {edit.status === 'pending' ? ' — not applied yet' : ''}
         </span>
         <span className="zeno-edit-actions-inline">
           <button
@@ -555,7 +705,7 @@ function EditResult({ edit, onAccept, onReject, onOpen }) {
           <button type="button" onClick={() => onReject?.(edit)}>
             <ZIcon name="x" className="zeno-icon zeno-icon-sm" /> Reject
           </button>
-          {onOpen ? <button type="button" onClick={() => onOpen(edit)}>Open in editor</button> : null}
+          {onOpen ? <button type="button" onClick={() => onOpen({ ...edit, content: edit.before ?? '' })}>Open original in editor</button> : null}
         </span>
       ) : edit.status ? (
         <span className="zeno-diff-status">{edit.status === 'accepted' ? 'Accepted into workspace' : 'Rejected — file unchanged'}</span>
@@ -756,7 +906,7 @@ function CodeEditor({ files, activeFile, language, pendingEdit, onSelect, onChan
           </div>
           {pendingEdit ? (
             <div className="zeno-editor-diffbar" role="status">
-              <span>Zeno edited <code>{pendingEdit.name}</code> — review the diff in chat.</span>
+              <span>Zeno proposed an edit to <code>{pendingEdit.name}</code> — not applied yet. Review the diff in chat.</span>
               <button type="button" className="zeno-diff-accept" onClick={() => onAccept(pendingEdit)}>Accept</button>
               <button type="button" onClick={() => onReject(pendingEdit)}>Reject</button>
             </div>
@@ -1040,7 +1190,9 @@ export function AgentSection() {
     }
     setChatMessages(active.id, (current) =>
       current.map((m) =>
-        m.edit && m.edit.name === edit.name && m.edit.status === 'pending'
+        m.edit &&
+        m.edit.status === 'pending' &&
+        (edit.id ? m.edit.id === edit.id : m.edit.name === edit.name)
           ? { ...m, edit: { ...m.edit, status: accepted ? 'accepted' : 'rejected' } }
           : m,
       ),
@@ -1270,20 +1422,263 @@ ${snapshotActive.content.slice(0, 60000)}`,
       }
     }
 
+    /* نية الملف تُحسم قبل أي خطوة: طلب ملف = أداة فعليًا أولًا،
+       بلا thinking يسبقها أو يوقفها أو يستهلكها، وبلا رد chat بعدها */
+    const sentFiles = (Array.isArray(sentAttachments)
+      ? sentAttachments
+      : sentAttachments
+        ? [sentAttachments]
+        : []
+    ).filter(Boolean);
+    const inlineCodeEarly = codeBlockOf(prompt);
+    const mentionedName = prompt.match(FILE_RE)?.[0] || null;
+    const mentionedWorkspace = mentionedName
+      ? snapshotFiles.find(
+          (f) => f.name.toLowerCase() === mentionedName.toLowerCase(),
+        ) || null
+      : null;
+    const attachedTarget =
+      sentFiles.find((f) => f.kind !== 'image' && f.name && typeof f.content === 'string') ||
+      null;
+    /* الملف المفتوح هدف تعديل حتى لو فارغ تمامًا */
+    const editTargetCandidate = mentionedWorkspace
+      ? { name: mentionedWorkspace.name, content: mentionedWorkspace.content || '' }
+      : attachedTarget
+        ? { name: attachedTarget.name, content: attachedTarget.content || '' }
+        : inlineCodeEarly
+          ? {
+              name: suggestedFileName(prompt, workspaceSnapshot?.languageId || 'luau'),
+              content: inlineCodeEarly.code,
+            }
+          : snapshotActive
+            ? { name: snapshotActive.name, content: snapshotActive.content || '' }
+            : null;
+    const intent = detectZenoFileIntent(prompt, {
+      hasTarget: Boolean(editTargetCandidate),
+    });
+    const arabicReply = /[\u0600-\u06FF]/.test(prompt);
+    const toolContext = [
+      ...contextParts,
+      ...(sentVariables.length
+        ? [
+            `User variables (use these exact values):\n${sentVariables
+              .map((v) => `${v.name} = ${v.value}`)
+              .join('\n')}`,
+          ]
+        : []),
+      ...sentFiles
+        .filter((f) => f.content)
+        .map((f) => `Attached file ${f.name} content:\n${f.content.slice(0, 60000)}`),
+    ].join('\n\n');
+
     try {
-      /* 1) التفكير والخطة — دائمًا أولًا */
-      const thinkingData = await runStep(
-        'thinking',
+      /* 0) طلب ملف: createfile/editfile فعليًا قبل أي نص، والرد حتمي
+            من نتيجة الأداة بعد فتح الملف في المحرر فعليًا */
+      if (intent.kind === 'create') {
+        const plan = plannedFiles(prompt, intent, workspaceSnapshot?.languageId || 'luau');
+        /* اسم غير مذكور صراحة لا يدهس ملفًا موجودًا */
+        if (plan.length === 1 && !mentionedName) {
+          let name = plan[0].name;
+          if (snapshotFiles.some((f) => f.name === name)) {
+            const dot = name.lastIndexOf('.');
+            const base = dot > 0 ? name.slice(0, dot) : name;
+            const ext = dot > 0 ? name.slice(dot) : '';
+            let n = 2;
+            while (snapshotFiles.some((f) => f.name === `${base}-${n}${ext}`)) n += 1;
+            name = `${base}-${n}${ext}`;
+          }
+          plan[0] = { ...plan[0], name };
+        }
+        const failCreate = (item, message, code) => {
+          const done = generatedFiles.map((f) => f.name);
+          const error = new Error(
+            arabicReply
+              ? `فشل إنشاء ${item.name}: ${message}${done.length ? ` الملفات التي أُنشئت فعليًا قبل الفشل: ${done.join('، ')}.` : ' لم يُنشأ أي ملف.'}`
+              : `Creating ${item.name} failed: ${message}${done.length ? ` Files actually created before the failure: ${done.join(', ')}.` : ' No file was created.'}`,
+          );
+          error.code = code || null;
+          return error;
+        };
+        for (const item of plan) {
+          if (generatedFiles.some((f) => f.name === item.name)) continue;
+          let created;
+          try {
+            created = await runStep(
+              'create',
+              item.name,
+              () =>
+                zenoCreateFile(
+                  {
+                    instruction: item.role
+                      ? `${prompt}\n\nCreate only ${item.role}. The file name must be exactly ${item.name}. Return the complete file content.`
+                      : prompt,
+                    name: item.name,
+                    model: modelId,
+                    context: toolContext,
+                  },
+                  { signal },
+                ),
+              (data) => {
+                const files = createdFilesFrom(data, item.name);
+                return files.length
+                  ? files
+                      .map((f) => `Created ${f.name} · ${formatBytes(f.bytes)}`)
+                      .join('\n')
+                  : 'Server returned no file content.';
+              },
+            );
+          } catch (error) {
+            if (error?.name === 'AbortError' || signal.aborted) throw error;
+            throw failCreate(item, error?.message || 'Something went wrong.', error?.code);
+          }
+          const files = createdFilesFrom(created, item.name);
+          if (!files.length) {
+            throw failCreate(
+              item,
+              arabicReply
+                ? 'رجع الخادم بدون محتوى ملف فعلي.'
+                : 'The server returned no actual file content.',
+              'EMPTY_FILE',
+            );
+          }
+          for (const file of files) {
+            const existingIndex = generatedFiles.findIndex((f) => f.name === file.name);
+            if (existingIndex >= 0) generatedFiles[existingIndex] = file;
+            else generatedFiles.push(file);
+            /* فتح فعلي في المحرر قبل أي ادعاء في النص */
+            upsertWorkspaceFile(chatId, {
+              name: file.name,
+              content: file.content,
+              language: file.language || languageOf(file.name, workspaceSnapshot?.languageId || 'luau'),
+            });
+          }
+          publish({ files: [...generatedFiles] });
+        }
+        /* الملف الرئيسي أخيرًا في الواجهة (client في مورد FiveM) */
+        const lastPlanned = [...plan]
+          .reverse()
+          .find((item) => generatedFiles.some((f) => f.name === item.name));
+        if (lastPlanned) {
+          const main = generatedFiles.find((f) => f.name === lastPlanned.name);
+          upsertWorkspaceFile(chatId, {
+            name: main.name,
+            content: main.content,
+            language: main.language || languageOf(main.name, workspaceSnapshot?.languageId || 'luau'),
+          });
+        }
+        if (model.cost > 0) {
+          setCredits((current) => Math.max(0, current - model.cost));
+        }
+        const names = generatedFiles.map((f) => `\`${f.name}\``).join(arabicReply ? ' و' : ', ');
+        publish({
+          files: [...generatedFiles],
+          text:
+            generatedFiles.length === 1
+              ? arabicReply
+                ? `تم إنشاء الملف ${names} وفتحه في المحرر.`
+                : `Created ${names} and opened it in the editor.`
+              : arabicReply
+                ? `تم إنشاء الملفات ${names} وفتحها في المحرر.`
+                : `Created ${names} and opened them in the editor.`,
+          followUps: followUps(prompt),
+        });
+        return;
+      }
+
+      if (intent.kind === 'edit' && editTargetCandidate) {
+        const { name, content } = editTargetCandidate;
+        let edited;
+        try {
+          edited = await runStep(
+            'edit',
+            name,
+            () =>
+              zenoEditFile(
+                { name, content, instruction: prompt, model: modelId },
+                { signal },
+              ),
+            (data) =>
+              summaryOf(data, ['summary', 'explanation', 'text']) ||
+              `Proposed edit for ${name} ready for review.`,
+          );
+        } catch (error) {
+          if (error?.name === 'AbortError' || signal.aborted) throw error;
+          const wrapped = new Error(
+            arabicReply
+              ? `فشل تعديل ${name}، ولم يتغير الملف: ${error?.message || 'حدث خطأ.'}`
+              : `Editing ${name} failed and the file was left unchanged: ${error?.message || 'Something went wrong.'}`,
+          );
+          wrapped.code = error?.code || null;
+          throw wrapped;
+        }
+        const editedContent =
+          summaryOf(edited, ['content', 'edited', 'code', 'result']) ||
+          (typeof edited?.file?.content === 'string' ? edited.file.content : '');
+        if (!editedContent.trim()) {
+          const error = new Error(
+            arabicReply
+              ? `فشل تعديل ${name}: رجع الخادم بدون محتوى معدّل، فلم يتغير الملف.`
+              : `Editing ${name} failed: the server returned no edited content, so the file was left unchanged.`,
+          );
+          error.code = 'EMPTY_EDIT';
+          throw error;
+        }
+        if (editedContent === content) {
+          publish({
+            text: arabicReply
+              ? `رجع الخادم بنفس محتوى \`${name}\`، فلا يوجد تغيير مقترح ولم يتغير الملف.`
+              : `The server returned \`${name}\` unchanged, so there is no proposed change and the file was left as-is.`,
+            followUps: followUps(prompt),
+          });
+          return;
+        }
+        editResult = {
+          id: uid(),
+          name,
+          content: editedContent,
+          diff: summaryOf(edited, ['diff']) || makeLineDiff(content, editedContent),
+          before: content,
+          status: 'pending',
+        };
+        /* الأصل يُفتح في المحرر كما هو؛ التعديل معلّق حتى Accept */
+        upsertWorkspaceFile(chatId, {
+          name,
+          content,
+          language: languageOf(name, workspaceSnapshot?.languageId || 'luau'),
+        });
+        if (model.cost > 0) {
+          setCredits((current) => Math.max(0, current - model.cost));
+        }
+        publish({
+          edit: editResult,
+          text: arabicReply
+            ? `جهّزت تعديلًا مقترحًا على \`${name}\` — لم يُطبق بعد. راجع الـDiff واضغط Accept لتطبيقه في المحرر أو Reject لرفضه.`
+            : `Prepared a proposed edit to \`${name}\` — it is not applied yet. Review the diff and press Accept to apply it in the editor, or Reject to discard it.`,
+          followUps: followUps(prompt),
+        });
+        return;
+      }
+
+      /* 1) التفكير والخطة — للطلبات العادية، وفشلها لا يوقف الرد */
+      let thinkingData = {};
+      try {
+        thinkingData = await runStep(
+          'thinking',
         `${model.name} · ${mode.label}`,
         () =>
           zenoThinking(
             { prompt, model: modelId, mode: apiMode, history },
             { signal },
           ),
-        (data) =>
-          summaryOf(data, ['thinking', 'analysis', 'summary', 'text']) ||
-          'Plan ready.',
-      );
+          (data) =>
+            summaryOf(data, ['thinking', 'analysis', 'summary', 'text']) ||
+            'Plan ready.',
+        );
+      } catch (error) {
+        if (error?.name === 'AbortError' || signal.aborted) throw error;
+        /* خطوة التفكير فشلت وظاهرة كذلك؛ الرد العادي يكمل بدونها */
+        thinkingData = {};
+      }
       const planItems =
         thinkingData.plan || thinkingData.steps || thinkingData.thinking?.plan || [];
       if (Array.isArray(planItems)) {
@@ -1318,14 +1713,8 @@ ${snapshotActive.content.slice(0, 60000)}`,
       }
 
       /* 2) رابط في الطلب: جلب الملف ثم قراءته عند الحاجة */
-      const sentFiles = (Array.isArray(sentAttachments)
-        ? sentAttachments
-        : sentAttachments
-          ? [sentAttachments]
-          : []
-      ).filter(Boolean);
-      let file = sentFiles.find((f) => f.content)
-        ? { name: sentFiles.find((f) => f.content).name, content: sentFiles.find((f) => f.content).content }
+      let file = attachedTarget?.content
+        ? { name: attachedTarget.name, content: attachedTarget.content }
         : null;
       if (sentVariables.length) {
         contextParts.push(
@@ -1340,20 +1729,36 @@ ${sentVariables
           `User attached an image named "${image.name}" (${formatBytes(image.size)}). If you cannot see image pixels, say so honestly and ask what to check in it.`,
         );
       }
+      /* خطوات مساعدة (جلب/قراءة/بحث/فحص) ليست قاتلة أبدًا:
+         فشلها يظهر في الخطوات ويكمل الرد، ولا يلغي ملفًا أُنشئ فعلًا.
+         أصل عطل SpeedTest.lua: قراءة ملف مذكور بمحتوى فارغ فشل
+         بـ MISSING_CONTENT وأوقف كل شيء قبل الإنشاء. */
+      const bestEffort = async (fn) => {
+        try {
+          return await fn();
+        } catch (error) {
+          if (error?.name === 'AbortError' || signal.aborted) throw error;
+          return null;
+        }
+      };
       const url = prompt.match(URL_RE)?.[0];
       if (url) {
-        const fetched = await runStep(
-          'fetch',
-          url,
-          () => zenoFetchFile({ url }, { signal }),
-          (data) => {
-            const content = summaryOf(data, ['content', 'text', 'body']);
-            return `Fetched ${data.name || data.filename || url}${
-              content ? ` · ${formatBytes(new Blob([content]).size)}` : ''
-            }`;
-          },
+        const fetched = await bestEffort(() =>
+          runStep(
+            'fetch',
+            url,
+            () => zenoFetchFile({ url }, { signal }),
+            (data) => {
+              const content = summaryOf(data, ['content', 'text', 'body']);
+              return `Fetched ${data.name || data.filename || url}${
+                content ? ` · ${formatBytes(new Blob([content]).size)}` : ''
+              }`;
+            },
+          ),
         );
-        const fetchedContent = summaryOf(fetched, ['content', 'text', 'body']);
+        const fetchedContent = fetched
+          ? summaryOf(fetched, ['content', 'text', 'body'])
+          : '';
         if (fetchedContent) {
           file = {
             name:
@@ -1363,38 +1768,63 @@ ${sentVariables
               'fetched.txt',
             content: fetchedContent,
           };
+        } else if (!fetched) {
+          contextParts.push(
+            `Fetching ${url} failed; do not claim its content was read.`,
+          );
         }
       }
 
-      /* 3) ملفات مرفقة أو مذكورة أو مجلوبة: قراءتها واحدًا واحدًا */
-      const mentionedFile = prompt.match(FILE_RE)?.[0];
-      const wantsEdit = EDIT_RE.test(prompt);
+      /* 3) قراءة ملفات ذات محتوى فعلي فقط. ملف مذكور غير موجود في
+            مساحة العمل أو فارغ: لا نستدعي readfile بمحتوى فارغ
+            (MISSING_CONTENT) ولا نجعله خطوة قاتلة — طلب الإنشاء
+            أصلًا ذهب لفرع createfile قبل هنا. */
+      const mentionedFile = mentionedName;
       const readTargets = sentFiles.filter((f) => f.content).slice(0, 4);
-      if (!readTargets.length && file) readTargets.push(file);
+      if (!readTargets.length && file?.content) readTargets.push(file);
       if (!readTargets.length && mentionedFile) {
-        readTargets.push({ name: mentionedFile, content: '' });
-      }
-      for (const target of readTargets) {
-        const read = await runStep(
-          'read',
-          target.name,
-          () =>
-            zenoReadFile(
-              { name: target.name, content: target.content || '', question: prompt, model: modelId },
-              { signal },
-            ),
-          (data) =>
-            summaryOf(data, ['summary', 'analysis', 'text', 'result']) ||
-            `Read ${target.name}.`,
-        );
-        const readSummary = summaryOf(read, ['summary', 'analysis', 'text', 'result']);
-        if (readSummary) contextParts.push(`File ${target.name}:\n${readSummary}`);
-        if (target.content) {
+        if (mentionedWorkspace?.content) {
+          readTargets.push({
+            name: mentionedWorkspace.name,
+            content: mentionedWorkspace.content,
+          });
+        } else {
           contextParts.push(
-            `File ${target.name} content:\n${target.content.slice(0, 60000)}`,
+            mentionedWorkspace
+              ? `File ${mentionedFile} exists in the workspace but is empty; it was not sent to readfile.`
+              : `File ${mentionedFile} was mentioned but is not in the workspace and has no content to read; it was not sent to readfile. Do not claim it was read.`,
           );
         }
-        if (!file && summaryOf(read, ['content'])) {
+      }
+      for (const target of readTargets) {
+        if (!target.content) continue;
+        const read = await bestEffort(() =>
+          runStep(
+            'read',
+            target.name,
+            () =>
+              zenoReadFile(
+                { name: target.name, content: target.content, question: prompt, model: modelId },
+                { signal },
+              ),
+            (data) =>
+              summaryOf(data, ['summary', 'analysis', 'text', 'result']) ||
+              `Read ${target.name}.`,
+          ),
+        );
+        const readSummary = read
+          ? summaryOf(read, ['summary', 'analysis', 'text', 'result'])
+          : '';
+        if (readSummary) contextParts.push(`File ${target.name}:\n${readSummary}`);
+        if (!read) {
+          contextParts.push(
+            `Reading ${target.name} via readfile failed; use its content below directly and do not claim the read step succeeded.`,
+          );
+        }
+        contextParts.push(
+          `File ${target.name} content:\n${target.content.slice(0, 60000)}`,
+        );
+        if (!file && read && summaryOf(read, ['content'])) {
           file = { name: target.name, content: read.content };
         }
       }
@@ -1415,7 +1845,8 @@ ${sentVariables
           all.findIndex((other) => other.name === doc.name) === index,
       );
       if (SEARCH_RE.test(prompt) && documents.length) {
-        const found = await runStep(
+        const found = await bestEffort(() =>
+          runStep(
           'search',
           prompt.slice(0, 60),
           () => zenoSearch({ query: prompt, documents }, { signal }),
@@ -1432,12 +1863,15 @@ ${sentVariables
                     .join('\n')
                 : 'No matches found.';
             }
-            return 'Search finished.';
-          },
+              return 'Search finished.';
+            },
+          ),
         );
-        const searchText = summaryOf(found, ['summary', 'text', 'result']);
+        const searchText = found
+          ? summaryOf(found, ['summary', 'text', 'result'])
+          : '';
         if (searchText) contextParts.push(`Search results:\n${searchText}`);
-        else if (Array.isArray(found.results) && found.results.length) {
+        else if (found && Array.isArray(found.results) && found.results.length) {
           contextParts.push(
             `Search results:\n${found.results
               .map((r) => `${r.name || r.file || ''}:${r.line || ''} ${r.snippet || r.text || ''}`)
@@ -1446,40 +1880,8 @@ ${sentVariables
         }
       }
 
-      /* 5) تعديل كود: diff + نسخة معدلة */
-      const inlineCode = codeBlockOf(prompt);
-      const editTarget =
-        file ||
-        (snapshotActive?.content
-          ? { name: snapshotActive.name, content: snapshotActive.content }
-          : null);
-      if (wantsEdit && (editTarget || inlineCode)) {
-        const name = editTarget?.name || `main.${inlineCode.language === 'lua' ? 'lua' : 'luau'}`;
-        const content = editTarget?.content || inlineCode.code;
-        const edited = await runStep(
-          'edit',
-          name,
-          () =>
-            zenoEditFile(
-              { name, content, instruction: prompt, model: modelId },
-              { signal },
-            ),
-          (data) =>
-            summaryOf(data, ['summary', 'explanation', 'text']) ||
-            `Edited ${name}.`,
-        );
-        const editedContent = summaryOf(edited, ['content', 'edited', 'code', 'result']);
-        const diff = summaryOf(edited, ['diff']);
-        if (!editedContent && !diff) {
-          throw new Error('Zeno server returned an edit with no diff or content.');
-        }
-        editResult = { name, content: editedContent, diff, before: content, status: 'pending' };
-        publish({ edit: editResult });
-        contextParts.push(
-          `Proposed edit for ${name} is shown as a diff for the user to accept or reject.${diff ? `\nDiff:\n${diff.slice(0, 4000)}` : ''}`,
-        );
-        if (editedContent) file = { name, content: editedContent };
-      }
+      /* 5) التعديل عولج في الفرع 0 قبل التفكير — لا تعديل من chat */
+      const inlineCode = inlineCodeEarly;
 
       /* 6) أمر آمن أو فحص كود */
       const command = SHELL_RE.test(prompt) ? extractCommand(prompt) : null;
@@ -1516,70 +1918,32 @@ ${sentVariables
       const testCode = file?.content || inlineCode?.code || '';
       if (TEST_RE.test(prompt) && testCode) {
         const language = languageOf(file?.name || '', inlineCode?.language || 'luau');
-        const testData = await runStep(
+        const testData = await bestEffort(() =>
+          runStep(
           'test',
           `${file?.name || 'code'} · ${language}`,
           () => zenoTests({ code: testCode, language }, { signal }),
           (data) => {
             const text = summaryOf(data, ['output', 'summary', 'text', 'result']);
             const passed = data.passed ?? data.ok ?? data.success;
-            return `${passed === false ? 'Tests failed.' : passed === true ? 'Tests passed.' : 'Tests finished.'}${text ? `\n${text}` : ''}`;
-          },
+              return `${passed === false ? 'Tests failed.' : passed === true ? 'Tests passed.' : 'Tests finished.'}${text ? `\n${text}` : ''}`;
+            },
+          ),
         );
-        const testText = summaryOf(testData, ['output', 'summary', 'text', 'result']);
-        contextParts.push(
-          `Test results (${language}): ${testText || JSON.stringify(testData).slice(0, 2000)}`,
-        );
-      }
-
-      /* 7) طلب ملف مرفق: إنشاء ملف حقيقي يُرفق في الرد بتنزيل */
-      const wantsFile = CREATE_FILE_RE.test(prompt);
-      if (wantsFile) {
-        const name = suggestedFileName(prompt);
-        try {
-          const created = await runStep(
-            'create',
-            name,
-            () =>
-              zenoCreateFile(
-                {
-                  instruction: prompt,
-                  name,
-                  model: modelId,
-                  context: contextParts.join('\n\n'),
-                },
-                { signal },
-              ),
-            (data) =>
-              data.file
-                ? `Attached ${data.file.name} · ${formatBytes(data.file.bytes ?? new Blob([data.file.content || '']).size)}`
-                : summaryOf(data, ['summary', 'text']) || 'File created.',
-          );
-          if (created.file?.content) {
-            generatedFiles = [created.file];
-            publish({ files: generatedFiles });
-            upsertWorkspaceFile(chatId, {
-              name: created.file.name,
-              content: created.file.content,
-              language: created.file.language || languageOf(created.file.name, languageId),
-            });
-            contextParts.push(
-              `You created and attached the downloadable file "${created.file.name}" to this reply. `
-                + 'Confirm briefly that it is attached above with a Download button; '
-                + 'never say you cannot attach files, and do not paste the whole file again.',
-            );
-          }
-        } catch (error) {
-          if (error?.name === 'AbortError' || signal.aborted) throw error;
-          /* خادم قديم بلا createfile أو فشل إنشاء: نكمل للرد ونستخرج
-             كتلة الكود منه كمرفق، والخطوة الفاشلة ظاهرة بصدق */
+        if (testData) {
+          const testText = summaryOf(testData, ['output', 'summary', 'text', 'result']);
           contextParts.push(
-            'The user asked for an attached downloadable file. Put the complete file '
-              + 'content in one fenced code block so it can be attached automatically. '
-              + 'Never say you cannot attach files.',
+            `Test results (${language}): ${testText || JSON.stringify(testData).slice(0, 2000)}`,
+          );
+        } else {
+          contextParts.push(
+            'Running tests failed; do not claim the code was tested.',
           );
         }
       }
+
+      /* 7) الإنشاء عولج في الفرع 0 — فشل الأداة خطأ صادق،
+            ولا fallback يستخرج كودًا من رد chat كمرفق مخترع */
 
       /* 8) الرد النهائي */
       steps
@@ -1659,27 +2023,16 @@ ${sentVariables
       if (model.cost > 0) {
         setCredits((current) => Math.max(0, current - model.cost));
       }
-      if (wantsFile && !generatedFiles.length) {
-        const block = codeBlockOf(chatResult.text);
-        if (block?.code?.trim()) {
-          const ext = { luau: 'luau', lua: 'lua', json: 'json', md: 'md', markdown: 'md', js: 'js', javascript: 'js', ts: 'ts', html: 'html', css: 'css', txt: 'txt', text: 'txt' }[String(block.language || '').toLowerCase()] || 'luau';
-          generatedFiles = [{
-            name: suggestedFileName(prompt).replace(/\.[^.]+$/, `.${ext}`),
-            content: block.code,
-            bytes: new Blob([block.code]).size,
-            mime: 'text/plain',
-            language: ext,
-          }];
-          publish({ files: generatedFiles });
-          upsertWorkspaceFile(chatId, {
-            name: generatedFiles[0].name,
-            content: generatedFiles[0].content,
-            language: generatedFiles[0].language || languageId,
-          });
-        }
-      }
+      const finalText =
+        FALSE_CLAIM_RE.test(chatResult.text) && !generatedFiles.length && !editResult
+          ? `${chatResult.text}\n\n${
+              arabicReply
+                ? 'ملاحظة صادقة: لم يُنشأ أو يُعدّل أي ملف في هذه الرسالة. اطلب إنشاء ملف وسأستدعي أداة الملف فعليًا.'
+                : 'Honest note: no file was created or edited in this reply. Ask me to create a file and I will run the file tool.'
+            }`
+          : chatResult.text;
       publish({
-        text: chatResult.text,
+        text: finalText,
         followUps:
           chatResult.data?.followUps?.length
             ? chatResult.data.followUps
@@ -1693,16 +2046,17 @@ ${sentVariables
           step.status = 'failed';
           if (!step.error) step.error = aborted ? 'Stopped.' : error?.message || '';
         });
-      publish(
-        aborted
+      publish({
+        ...(generatedFiles.length ? { files: [...generatedFiles] } : {}),
+        ...(aborted
           ? {}
           : {
               error: {
                 message: error?.message || 'Something went wrong.',
                 code: error?.code || null,
               },
-            },
-      );
+            }),
+      });
     } finally {
       if (abortRef.current === controller) abortRef.current = null;
       setThinking(false);

@@ -137,9 +137,10 @@ export function DocsSection() {
             <h2 className="docs-title">{active.title}</h2>
             <p className="card-text docs-text">{active.body}</p>
             {active.id === 'api' ? (
-              <pre className="code-block">{`POST https://api.zeox.xyz/protect
+              <pre className="code-block">{`POST https://api.zeox.xyz/api/v1/luau
 Authorization: Bearer <your-api-key>
-{ "language": "luau", "strength": "maximum" }`}</pre>
+{ "code": "print('hi')", "strength": "Maximum" }
+// also: /api/v1/lua · /api/v1/luajit · /api/v1/fivem`}</pre>
             ) : null}
             {active.id === 'strength' ? (
               <ul className="change-list">

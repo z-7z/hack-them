@@ -67,7 +67,7 @@ export function OverviewSection({ ctx }) {
 
   const queued = files.filter((file) => file.status === 'queued' || file.status === 'processing').length;
   const statCards = [
-    { icon: 'protection', label: 'Files protected', value: files.length, suffix: '', hint: 'All time, across all languages', detail: `${stats.success} completed · ${queued} in queue` },
+    { icon: 'protection', label: 'Files protected', value: files.length, suffix: '', hint: 'All time, across all languages', detail: `${stats.success} completed · ${queued} in progress` },
     { icon: 'chart', label: 'This month', value: stats.thisMonth.length, suffix: '', hint: `of ${plan.monthlyLimit} on ${plan.name}`, detail: `${Math.max(0, plan.monthlyLimit - stats.thisMonth.length)} builds remaining` },
     { icon: 'check', label: 'Success rate', value: successRate, suffix: '%', decimals: 0, hint: `${stats.failed} failed builds`, detail: files.length ? `${stats.success} of ${files.length} builds protected` : 'No builds yet' },
     { icon: 'layers', label: 'Protected size', value: stats.totalBytes / (1024 * 1024), suffix: ' MB', decimals: 1, hint: 'Total source size', detail: `Up to ${plan.maxFileMb} MB per file on ${plan.name}` },
@@ -488,6 +488,10 @@ export function ProtectionSection({ ctx }) {
   const [dragging, setDragging] = useState(false);
   const [notice, setNotice] = useState(null);
   const [submitting, setSubmitting] = useState(false);
+  // مرحلة حقيقية من عميل المحرك: uploading | protecting | done | failed
+  const [stage, setStage] = useState(null);
+  const [result, setResult] = useState(null);
+  const [failedRowId, setFailedRowId] = useState(null);
   const inputRef = useRef(null);
 
   const pickFile = (picked) => {
@@ -503,28 +507,70 @@ export function ProtectionSection({ ctx }) {
     }
     setFile(picked);
     setNotice(null);
+    setResult(null);
+    setFailedRowId(null);
+    setStage(null);
     setLanguage(detected);
   };
 
+  const downloadResult = (protectedFile) => {
+    if (!protectedFile?.outputText) return;
+    const url = URL.createObjectURL(
+      new Blob([protectedFile.outputText], { type: 'text/plain;charset=utf-8' }),
+    );
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = protectedFile.outputName || 'protected.zeox.lua';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  };
+
   const handleProtect = async () => {
-    if (!file) {
-      setNotice({ type: 'error', text: 'Choose a file first, then press Protect.' });
-      inputRef.current?.focus();
+    if (!file || submitting) {
+      if (!file) {
+        setNotice({ type: 'error', text: 'Choose a file first, then press Protect.' });
+        inputRef.current?.focus();
+      }
       return;
     }
     setSubmitting(true);
     setNotice(null);
+    setResult(null);
+    setStage('uploading');
     try {
-      // رفع حقيقي للمخزن الخاص + صف queued — المحرك يعالجه لاحقًا (لا نتيجة مزيفة)
-      await protectFile({ file, language, strength, options });
+      // المحرك يُستدعى فعليًا الآن: رفع ثم protecting ثم نتيجة أو فشل صادق.
+      // إعادة المحاولة بعد فشل تعيد على الصف نفسه (لا صف ولا عدّ جديد).
+      const protectedFile = await protectFile({
+        file,
+        language,
+        strength,
+        options,
+        onProgress: setStage,
+        existing: failedRowId
+          ? { id: failedRowId, inputPath: null, outputName: file.name.replace(/(\.[^.]+)$/, '.zeox$1') }
+          : null,
+      });
+      setFailedRowId(null);
+      setResult(protectedFile);
       await refreshFiles();
       setNotice({
-        type: 'success',
-        text: `Queued — "${file.name}" (${languageLabel(language)}, ${strength}) uploaded and waiting for the protection engine. Track it in Latest.`,
+        type: protectedFile.warning ? 'info' : 'success',
+        text:
+          `Protected — "${protectedFile.outputName}" (${languageLabel(language)}, ${strength}, ${formatBytes(protectedFile.outputSizeBytes)})` +
+          (protectedFile.savedToLatest ? ' saved to Latest.' : '') +
+          (protectedFile.warning ? ` ${protectedFile.warning}` : ''),
       });
-      setFile(null);
+      if (settings.autoDownload) downloadResult(protectedFile);
     } catch (error) {
-      setNotice({ type: 'error', text: error.message || 'Upload failed. Please try again.' });
+      setStage('failed');
+      if (error?.fileId) setFailedRowId(error.fileId);
+      await refreshFiles().catch(() => {});
+      setNotice({
+        type: 'error',
+        text: `${error.message || 'Protection failed.'} The file is kept here — press Retry to run the engine again.`,
+      });
     } finally {
       setSubmitting(false);
     }
@@ -537,12 +583,12 @@ export function ProtectionSection({ ctx }) {
       <SectionHead
         muted="Protect"
         strong="Your Files."
-        sub="Drop a file, choose language and strength. The engine connects via api.zeox.xyz."
+        sub="Drop a file, choose language and strength. The Zeox engine protects it now via api.zeox.xyz."
       />
       <ol className="protect-steps" aria-label="Protection steps">
         <li><span>1</span><strong>Upload</strong><small>Luau, Lua, FiveM or LuaJIT</small></li>
         <li><span>2</span><strong>Configure</strong><small>Language, strength &amp; options</small></li>
-        <li><span>3</span><strong>Queue &amp; download</strong><small>Track status in Latest</small></li>
+        <li><span>3</span><strong>Protect &amp; download</strong><small>Result saved in Latest</small></li>
       </ol>
       <div className="dash-grid-2 dash-grid-protect">
         <Card index={1}>
@@ -574,6 +620,9 @@ export function ProtectionSection({ ctx }) {
                   onClick={() => {
                     setFile(null);
                     setNotice(null);
+                    setResult(null);
+                    setFailedRowId(null);
+                    setStage(null);
                   }}
                 >
                   Remove file
@@ -661,7 +710,7 @@ export function ProtectionSection({ ctx }) {
           <Card index={3}>
             <div className="card-head">
               <h2>Summary</h2>
-              <PreviewBadge>Engine offline</PreviewBadge>
+              <PreviewBadge>api.zeox.xyz</PreviewBadge>
             </div>
             <dl className="summary-list">
               <div>
@@ -699,15 +748,39 @@ export function ProtectionSection({ ctx }) {
               onClick={handleProtect}
               disabled={submitting}
             >
-              <Icon name="protection" className="dash-icon dash-icon-sm" /> {submitting ? 'Uploading…' : 'Protect file'}
+              <Icon name="protection" className="dash-icon dash-icon-sm" />{' '}
+              {submitting
+                ? stage === 'protecting'
+                  ? 'Protecting…'
+                  : 'Uploading…'
+                : stage === 'failed' && file
+                  ? 'Retry protection'
+                  : 'Protect file'}
             </button>
-            <p
-              className={`auth-status${notice ? ` auth-status-${notice.type}` : ''}`}
-              role={notice?.type === 'error' ? 'alert' : 'status'}
-              aria-live="polite"
-            >
-              {notice ? notice.text : ' '}
-            </p>
+            {submitting ? (
+              <p className="auth-status" role="status" aria-live="polite">
+                {stage === 'protecting'
+                  ? `Protecting "${file?.name}" on the Zeox engine (${languageLabel(language)}, ${strength})…`
+                  : `Uploading "${file?.name}"…`}
+              </p>
+            ) : (
+              <p
+                className={`auth-status${notice ? ` auth-status-${notice.type}` : ''}`}
+                role={notice?.type === 'error' ? 'alert' : 'status'}
+                aria-live="polite"
+              >
+                {notice ? notice.text : ' '}
+              </p>
+            )}
+            {result?.outputText ? (
+              <button
+                type="button"
+                className="btn btn-light btn-small dash-cta"
+                onClick={() => downloadResult(result)}
+              >
+                <Icon name="download" className="dash-icon dash-icon-sm" /> Download {result.outputName}
+              </button>
+            ) : null}
           </Card>
         </div>
       </div>
@@ -718,13 +791,15 @@ export function ProtectionSection({ ctx }) {
 /* ================= Latest ================= */
 
 export function LatestSection({ ctx }) {
-  const { files, settings, navigate, deleteFile, downloadFile: getDownloadUrl, refreshFiles } = ctx;
+  const { files, settings, navigate, deleteFile, downloadFile: getDownloadUrl, refreshFiles, retryFile } = ctx;
   const [confirmElement, askConfirm] = useConfirm();
   const [query, setQuery] = useState('');
   const [languageFilter, setLanguageFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
   const [sort, setSort] = useState('newest');
   const [notice, setNotice] = useState(null);
+  const [retryingId, setRetryingId] = useState(null);
+  const [retryStage, setRetryStage] = useState(null);
 
   const visible = useMemo(() => {
     const filtered = files.filter((file) => {
@@ -756,12 +831,51 @@ export function LatestSection({ ctx }) {
     try {
       const url = await getDownloadUrl(file);
       if (!url) {
-        setNotice({ type: 'info', text: `No protected output yet for "${file.name}" — it is still queued for the engine.` });
+        setNotice({
+          type: 'info',
+          text:
+            file.status === 'failed'
+              ? `No output for "${file.name}" — protection failed${file.errorMessage ? `: ${file.errorMessage}` : ''}. Press Retry to run the engine again.`
+              : `No protected output yet for "${file.name}". Press Retry to run the engine now.`,
+        });
         return;
       }
-      window.open(url, '_blank', 'noopener');
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = file.outputName || '';
+      link.rel = 'noopener';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
     } catch (error) {
       setNotice({ type: 'error', text: error.message || 'Could not create a download link.' });
+    }
+  };
+
+  const handleRetry = async (file) => {
+    if (retryingId) return;
+    setRetryingId(file.id);
+    setRetryStage('uploading');
+    setNotice(null);
+    try {
+      const protectedFile = await retryFile({ file, onProgress: setRetryStage });
+      await refreshFiles();
+      setNotice({
+        type: protectedFile.warning ? 'info' : 'success',
+        text:
+          `Protected — "${protectedFile.outputName}" (${formatBytes(protectedFile.outputSizeBytes)})` +
+          (protectedFile.savedToLatest ? ' saved to Latest. Download is ready.' : '') +
+          (protectedFile.warning ? ` ${protectedFile.warning}` : ''),
+      });
+    } catch (error) {
+      await refreshFiles().catch(() => {});
+      setNotice({
+        type: 'error',
+        text: `${error.message || 'Protection failed.'} Press Retry to try again.`,
+      });
+    } finally {
+      setRetryingId(null);
+      setRetryStage(null);
     }
   };
 
@@ -806,7 +920,7 @@ export function LatestSection({ ctx }) {
             options={[
               { value: 'all', label: 'All statuses' },
               { value: 'protected', label: 'Protected', desc: 'Build finished, ready to download' },
-              { value: 'queued', label: 'Queued', desc: 'Waiting for the engine' },
+              { value: 'queued', label: 'Queued', desc: 'Not run yet — Retry runs the engine' },
               { value: 'processing', label: 'Processing', desc: 'Engine is working now' },
               { value: 'failed', label: 'Failed', desc: 'Build did not complete' },
             ]}
@@ -867,15 +981,31 @@ export function LatestSection({ ctx }) {
                 <p className="file-meta">{file.errorMessage}</p>
               ) : null}
               <div className="file-card-actions">
-                <button
-                  type="button"
-                  className="btn btn-light btn-small"
-                  disabled={!file.outputPath}
-                  data-tip={file.outputPath ? 'Download protected file' : 'No output yet — waiting for the protection engine'}
-                  onClick={() => handleDownload(file)}
-                >
-                  <Icon name="download" className="dash-icon dash-icon-sm" /> Download
-                </button>
+                {file.outputPath ? (
+                  <button
+                    type="button"
+                    className="btn btn-light btn-small"
+                    data-tip="Download protected file"
+                    onClick={() => handleDownload(file)}
+                  >
+                    <Icon name="download" className="dash-icon dash-icon-sm" /> Download
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn btn-dark btn-small"
+                    disabled={retryingId === file.id}
+                    data-tip="Run the protection engine on the stored original"
+                    onClick={() => handleRetry(file)}
+                  >
+                    <Icon name="protection" className="dash-icon dash-icon-sm" />{' '}
+                    {retryingId === file.id
+                      ? retryStage === 'protecting'
+                        ? 'Protecting…'
+                        : 'Uploading…'
+                      : 'Retry protection'}
+                  </button>
+                )}
                 <button
                   type="button"
                   className="icon-btn icon-btn-danger"
