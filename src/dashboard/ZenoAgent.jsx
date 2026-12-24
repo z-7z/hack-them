@@ -249,15 +249,22 @@ function normalizePrompt(prompt = '') {
     .replace(/[\u064B-\u0652\u0640]/g, '')
     .replace(/[أإآ]/g, 'ا')
     .replace(/ى/g, 'ي')
+    .replace(/ة/g, 'ه')
+    .replace(/ؤ/g, 'و')
+    .replace(/ئ/g, 'ي')
     .toLowerCase();
 }
 
 const CREATE_VERB_RE =
-  /(?:^|\s)(?:ابني|ابن|تبني|سوي|سو|تسوي|اكتب|تكتب|اصنع|تصنع|انشئ|انشا|اعمل|جهز|ضيف|تضيف|اضف|ارفق|ارسل|ابعت|حط|ولد|صمم|برمج|ابدا)(?:لي|لنا)?(?:\s|$)|\b(create|make|build|write|generate|add|attach|send|give me|code|develop|implement|design)\b/;
+  /(?:^|\s)(?:ابني|ابن|تبني|سوي|سو|تسوي|اكتب|تكتب|اصنع|تصنع|انشئ|انشا|اعمل|جهز|ضيف|تضيف|اضف|ارفق|ارسل|ابعت|حط|ولد|صمم|برمج|ابدا|ابغي|ابغا|اريد|عطني|اعطني|هات|ودي|احتاج|نحتاج|ابي)(?:لي|لنا)?(?:\s|$)|\b(create|make|build|write|generate|add|attach|send|give me|code|develop|implement|design|i want|i need|want a|need a)\b/;
 const CREATE_STRONG_NOUN_RE =
-  /(ملف|سكربت|نظام|مورد|مشروع)|\b(file|script|system|resource|project)\b/;
+  /(ملف|سكربت|نظام|مورد|مشروع|مكتبه)|\b(file|script|system|resource|project|library)\b/;
 const CREATE_NOUN_RE =
-  /(ملف|سكربت|كود|نظام|مورد|مشروع|داله|واجهه|قائمه|متجر|لعبه|تطبيق|بوت|خاصيه|زر)|\b(file|script|code|system|resource|project|function|module|menu|gui|shop|game|app|bot|feature|button|luau|lua|fivem)\b/;
+  /(ملف|سكربت|كود|نظام|مورد|مشروع|داله|واجهه|قائمه|متجر|لعبه|تطبيق|بوت|خاصيه|زر|مكتبه|نافذه|سلايدر|ثيم|كلاس|موديول|هب|بانل|كومبوننت)|\b(file|script|code|system|resource|project|function|module|menu|gui|ui|library|hub|panel|window|slider|theme|class|component|shop|game|app|bot|feature|button|luau|lua|fivem)\b/;
+/* توليد كود بلا فعل صريح: «مكتبة UI بلغة Luau» طلب إنشاء ملف، لا محادثة */
+const CODE_GEN_NOUN_RE =
+  /(مكتبه|سكربت|كود|نظام|واجهه)|\b(library|script|code|ui|gui|module)\b/;
+const CODE_LANG_RE = /\b(luau|lua|luajit|fivem|roblox)\b|روبلوكس/;
 const EDIT_VERB_RE =
   /(?:^|\s)(?:ضيف|تضيف|اضف|احذف|امسح|شيل|غير|بدل|اصلح|تصلح|حسن|طور|عدل|تعدل|حدث|رتب|نظف|اكمل|كمل|خليه|خليها)(?:ه|ها|لي)?(?:\s|$)|\b(add|remove|delete|change|fix|improve|edit|modify|update|refactor|rewrite|optimi[sz]e|complete|clean up)\b/;
 const EXPLICIT_NEW_RE =
@@ -315,6 +322,10 @@ export function detectZenoFileIntent(prompt, { hasTarget = false } = {}) {
     return { kind: 'create', fivemResource };
   }
   if (hasTarget && editVerb) return { kind: 'edit', fivemResource: false };
+  /* «مكتبة واجهة UI بلغة Luau...» بلا فعل: توليد كود = ملف فعلي */
+  if (CODE_GEN_NOUN_RE.test(t) && (CODE_LANG_RE.test(t) || /\bui\b|واجهه|مكتبه/.test(t))) {
+    return { kind: 'create', fivemResource };
+  }
   return { kind: null, fivemResource: false };
 }
 
@@ -389,7 +400,10 @@ function makeLineDiff(before = '', after = '') {
 
 /* حماية أخيرة: رد chat عادي لا يجوز أن يدّعي إنشاء/تعديل لم يحدث */
 const FALSE_CLAIM_RE =
-  /(انشات|أنشأت|تم انشاء|تم إنشاء|ارفقت|أرفقت|تم ارفاق|عدلت الملف|تم تعديل الملف|طبقت التعديل)|\b(i(?:'ve| have)? (?:created|attached|edited|updated) (?:the|a|your) file|created and attached|attached above|file (?:has been|was) (?:created|attached|updated))\b/i;
+  /(انشات|تم انشاء|ارفقت|تم ارفاق|عدلت الملف|تم تعديل الملف|طبقت التعديل|ساقوم بانشاء|ساقوم بعمل|سانشئ|سانشا|سارفق|جاري انشاء|جاري عمل|جاري تجهيز|سوف انشئ|سوف ارفق|ارفاقه لك|مرفق لك|الملف جاهز|انشئ لك|سويته لك)|\b(i(?:'ve| have)? (?:created|attached|edited|updated) (?:the|a|your) file|created and attached|attached above|file (?:has been|was) (?:created|attached|updated)|i(?:'ll| will) (?:now )?(?:create|attach|generate|make) (?:the|a|your) file|creating (?:the|your) file|generating (?:the|your) file|file is ready)\b/i;
+function claimsFileAction(text) {
+  return FALSE_CLAIM_RE.test(text || '') || FALSE_CLAIM_RE.test(normalizePrompt(text || ''));
+}
 
 function suggestedFileName(prompt, workspaceLanguage = 'luau') {
   const named = prompt.match(/[\w.-]+\.(?:luau|lua|txt|md|json|js|ts|html|css|csv|xml|ya?ml|toml|cfg|ini)\b/i);
@@ -397,6 +411,7 @@ function suggestedFileName(prompt, workspaceLanguage = 'luau') {
   if (/\bjson\b/i.test(prompt)) return 'zeno-file.json';
   if (/\b(markdown|readme)\b/i.test(prompt)) return 'zeno-file.md';
   if (/\bfivem\b|citizenfx|فايف ?ام/i.test(prompt) || workspaceLanguage === 'fivem') return 'client.lua';
+  if (/ui[_ ]?library|مكتبه.*(واجهه|ui)|library.*\bui\b|\bui\b.*library/i.test(normalizePrompt(prompt))) return 'ui_library.luau';
   if (/luau/i.test(prompt)) return 'main.luau';
   if (/\blua\b|luajit/i.test(prompt)) return 'main.lua';
   if (workspaceLanguage === 'lua' || workspaceLanguage === 'luajit') return 'main.lua';
@@ -2019,20 +2034,76 @@ ${sentVariables
         if (signal.aborted) throw new DOMException('Stopped', 'AbortError');
       }
 
+      /* حارس الادعاء: رد chat ادّعى إنشاء/إرفاق ملف دون أداة ناجحة
+         لا يمر أبدًا — نستدعي createfile فعليًا من الطلب الأصلي
+         ونفتح النتيجة في المحرر، أو نفشل بصدق دون أي ادعاء. */
+      if (claimsFileAction(chatResult.text) && !generatedFiles.length && !editResult) {
+        const claimName = suggestedFileName(prompt, workspaceSnapshot?.languageId || 'luau');
+        let created;
+        try {
+          created = await runStep(
+            'create',
+            claimName,
+            () =>
+              zenoCreateFile(
+                { instruction: prompt, name: claimName, model: modelId, context: toolContext },
+                { signal },
+              ),
+            (data) => {
+              const files = createdFilesFrom(data, claimName);
+              return files.length
+                ? files.map((f) => `Created ${f.name} · ${formatBytes(f.bytes)}`).join('\n')
+                : 'Server returned no file content.';
+            },
+          );
+        } catch (error) {
+          if (error?.name === 'AbortError' || signal.aborted) throw error;
+          const wrapped = new Error(
+            arabicReply
+              ? `لم يُنشأ أي ملف: فشلت أداة إنشاء الملف (${error?.message || 'حدث خطأ.'}). أعد المحاولة.`
+              : `No file was created: the file tool failed (${error?.message || 'Something went wrong.'}). Please retry.`,
+          );
+          wrapped.code = error?.code || null;
+          throw wrapped;
+        }
+        const files = createdFilesFrom(created, claimName);
+        if (!files.length) {
+          const error = new Error(
+            arabicReply
+              ? 'لم يُنشأ أي ملف: رجع الخادم بدون محتوى ملف فعلي. أعد المحاولة.'
+              : 'No file was created: the server returned no actual file content. Please retry.',
+          );
+          error.code = 'EMPTY_FILE';
+          throw error;
+        }
+        for (const file of files) {
+          generatedFiles.push(file);
+          upsertWorkspaceFile(chatId, {
+            name: file.name,
+            content: file.content,
+            language: file.language || languageOf(file.name, workspaceSnapshot?.languageId || 'luau'),
+          });
+        }
+        if (model.cost > 0) {
+          setCredits((current) => Math.max(0, current - model.cost));
+        }
+        const names = generatedFiles.map((f) => `\`${f.name}\``).join(arabicReply ? ' و' : ', ');
+        publish({
+          files: [...generatedFiles],
+          text: arabicReply
+            ? `تم إنشاء الملف ${names} وفتحه في المحرر.`
+            : `Created ${names} and opened it in the editor.`,
+          followUps: followUps(prompt),
+        });
+        return;
+      }
+
       /* النجاح فقط ينقص الـCredits */
       if (model.cost > 0) {
         setCredits((current) => Math.max(0, current - model.cost));
       }
-      const finalText =
-        FALSE_CLAIM_RE.test(chatResult.text) && !generatedFiles.length && !editResult
-          ? `${chatResult.text}\n\n${
-              arabicReply
-                ? 'ملاحظة صادقة: لم يُنشأ أو يُعدّل أي ملف في هذه الرسالة. اطلب إنشاء ملف وسأستدعي أداة الملف فعليًا.'
-                : 'Honest note: no file was created or edited in this reply. Ask me to create a file and I will run the file tool.'
-            }`
-          : chatResult.text;
       publish({
-        text: finalText,
+        text: chatResult.text,
         followUps:
           chatResult.data?.followUps?.length
             ? chatResult.data.followUps
