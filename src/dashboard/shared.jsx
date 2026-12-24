@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { AgentLogo } from '../components/Logo.jsx';
 
 // أيقونات SVG مرسومة بخط واحد موحّد
 const PATHS = {
@@ -146,6 +147,7 @@ const PATHS = {
 };
 
 export function Icon({ name, className = 'dash-icon' }) {
+  if (name === 'agent') return <AgentLogo className={`${className} agent-logo-icon`} />;
   return (
     <svg
       className={className}

@@ -18,6 +18,7 @@ import {
   SupportSection,
 } from './sections-extra.jsx';
 import { Brand, DiscordIcon, InternalLink, ThemeToggle } from '../components/ui.jsx';
+import { ZeoxLogo } from '../components/Logo.jsx';
 import { supabase, isSupabaseConfigured } from '../lib/supabase.js';
 import {
   fetchUserFiles,
@@ -350,6 +351,7 @@ export default function DashboardApp({ route, navigate, theme, setTheme, toggleT
             <Icon name="menu" />
           </button>
           <div className="dash-crumb">
+            <ZeoxLogo className="dash-crumb-logo" />
             <span className="dash-crumb-root">Zeox</span>
             <span className="dash-crumb-sep" aria-hidden="true">/</span>
             <span className="dash-topbar-title">

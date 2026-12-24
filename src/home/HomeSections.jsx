@@ -296,7 +296,12 @@ export default function HomeSections({ navigate, user }) {
 
         <RevealCard index={1} className="preview-card">
           <div className="card-head">
-            <h3>Zeox Agent</h3>
+            <h3 className="agent-card-title">
+              <span className="agent-title-mark" aria-hidden="true">
+                <Icon name="agent" className="agent-title-logo" />
+              </span>
+              Zeox Agent
+            </h3>
             <span className="chip chip-static">AI</span>
           </div>
           <div className="mini-chat">

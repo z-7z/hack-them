@@ -1,4 +1,5 @@
 import { content } from '../content.js';
+import { ZeoxLogo } from './Logo.jsx';
 
 // أيقونة Discord (Clyde) — مسار SVG مرسوم، بدون صور خارجية، أحادي اللون
 export function DiscordIcon({ className }) {
@@ -67,7 +68,7 @@ export function ThemeToggle({ theme, onToggle }) {
 export function Brand({ navigate }) {
   return (
     <InternalLink to="/" navigate={navigate} className="brand" aria-label={content.brand}>
-      <span className="brand-mark" aria-hidden="true" />
+      <ZeoxLogo className="brand-logo" />
       {content.brand}
     </InternalLink>
   );

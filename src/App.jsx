@@ -3,6 +3,7 @@ import PixelCanvas from './components/PixelCanvas.jsx';
 import { content } from './content.js';
 import { supabase, isSupabaseConfigured } from './lib/supabase.js';
 import { Brand, DiscordIcon, InternalLink, ThemeToggle } from './components/ui.jsx';
+import { ZeoxLogo } from './components/Logo.jsx';
 import DashboardApp, { SECTION_TITLES, sectionFromRoute } from './dashboard/DashboardApp.jsx';
 import HomeSections from './home/HomeSections.jsx';
 
@@ -318,6 +319,9 @@ function LoginPage({ theme, toggleTheme, navigate }) {
           <span className="powered-badge"><DiscordIcon className="discord-icon" /> Powered by Discord</span>
         </aside>
         <div className="auth-card">
+          <div className="auth-logo" aria-hidden="true">
+            <ZeoxLogo className="auth-logo-mark" />
+          </div>
           <button
             type="button"
             className="btn btn-dark btn-auth btn-discord"

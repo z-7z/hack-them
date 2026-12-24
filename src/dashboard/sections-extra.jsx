@@ -209,6 +209,16 @@ export function AgentSection() {
       </SectionHead>
 
       <Card index={1} className="agent-card">
+        <div className="agent-identity">
+          <span className="agent-identity-mark" aria-hidden="true">
+            <Icon name="agent" className="agent-identity-logo" />
+          </span>
+          <span>
+            <strong>Zeox Agent</strong>
+            <small>Edits, explains and protects your files</small>
+          </span>
+          <span className="agent-identity-status">Preview</span>
+        </div>
         <div className="agent-messages" ref={scrollRef} aria-live="polite">
           {messages.map((message) => (
             <div key={message.id} className={`agent-msg agent-msg-${message.role}`}>
