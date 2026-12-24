@@ -77,7 +77,7 @@ const FEATURES = [
     points: ['Per-string keystream', 'No shared fixed key', 'Decoded only at runtime'],
   },
   {
-    icon: 'agent', title: 'Zeox Agent',
+    icon: 'agent', title: 'Zeno',
     text: 'An in-site AI that edits your files, explains protection in plain words and protects on request.',
     points: ['Attach a script and ask', 'Clean-ups before protection', 'Strength advice per file'],
   },
@@ -151,8 +151,8 @@ const FAQS = [
    'Maximum turns everything on — VM virtualization, Anti-Tamper, string encryption and a random VM build — for the hardest output to reverse. Normal balances size and safety for everyday scripts. Minimum keeps output smallest with light protection for utilities and loaders.'],
   ['Is my source code stored?',
    'Your uploaded file and its protected output are stored privately under your account so you can download them again from Latest. Storage is private, access is restricted to your user, and downloads use short-lived signed links.'],
-  ['What does the Agent do?',
-   'The Zeox Agent lives inside the dashboard: attach a script and ask it to edit the code, explain protection options in plain words, or protect the file for you with a chosen strength.'],
+  ['What does Zeno do?',
+   'Zeno lives inside the dashboard: attach a script and ask it to edit the code, explain protection options in plain words, or protect the file for you with a chosen strength.'],
   ['How do I start?',
    'Create an account with Discord or email, open the dashboard, and protect your first file from the Protection tab. The Free plan includes 100 files a month up to 5 MB each.'],
   ['Can I automate protection?',
@@ -300,7 +300,7 @@ export default function HomeSections({ navigate, user }) {
               <span className="agent-title-mark" aria-hidden="true">
                 <Icon name="agent" className="agent-title-logo" />
               </span>
-              Zeox Agent
+              Zeno
             </h3>
             <span className="chip chip-static">AI</span>
           </div>
@@ -314,7 +314,7 @@ export default function HomeSections({ navigate, user }) {
             <span>Protect with Maximum</span><span>Explain Anti-Tamper</span><span>Edit my script</span>
           </div>
           <InternalLink to={user ? '/dashboard/agent' : '/login'} navigate={navigate} className="btn btn-light btn-small">
-            <Icon name="agent" className="dash-icon dash-icon-sm" /> Try the Agent
+            <Icon name="agent" className="dash-icon dash-icon-sm" /> Try Zeno
           </InternalLink>
         </RevealCard>
       </div>

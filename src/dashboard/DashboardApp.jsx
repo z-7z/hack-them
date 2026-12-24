@@ -40,7 +40,7 @@ export const SECTIONS = [
   { divider: true, group: 'Resources' },
   { id: 'about', label: 'About Us', icon: 'about', path: '/dashboard/about' },
   { id: 'docs', label: 'Docs', icon: 'docs', path: '/dashboard/docs' },
-  { id: 'agent', label: 'Agent', icon: 'agent', path: '/dashboard/agent' },
+  { id: 'agent', label: 'Zeno', icon: 'agent', path: '/dashboard/agent' },
   { divider: true, group: 'Account' },
   { id: 'api-keys', label: 'API Keys', icon: 'key', path: '/dashboard/api-keys' },
   { id: 'billing', label: 'Billing', icon: 'billing', path: '/dashboard/billing' },
