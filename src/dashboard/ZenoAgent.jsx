@@ -111,6 +111,9 @@ function ZIcon({ name, className = 'zeno-icon' }) {
     thumbsDown: <path d="M7 13V4H4v9h3Zm0 0l4.2 7.2c1.8 0 2.8-1.1 2.5-2.9L13 14h6.2a2 2 0 0 0 2-2.4l-1.1-5.4a2 2 0 0 0-2-1.6H7" />,
     plan: <path d="M9 6h11M9 12h11M9 18h11M4.5 6l1 1 2-2M4.5 12l1 1 2-2M4.5 18l1 1 2-2" />,
     alert: <path d="M12 4L2.8 20h18.4L12 4Zm0 6v4.5m0 2.8v.2" />,
+    braces: <path d="M8 4c-2 0-2.5 1.2-2.5 3v3c0 1-.5 2-2 2 1.5 0 2 1 2 2v3c0 1.8.5 3 2.5 3M16 4c2 0 2.5 1.2 2.5 3v3c0 1 .5 2 2 2-1.5 0-2 1-2 2v3c0 1.8-.5 3-2.5 3" />,
+    image: <path d="M4 5h16v14H4V5Zm3 11l4.5-5 3 3.5L17 12l3 4M9 9.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Z" />,
+    paperclip: <path d="M19 12.5l-7.8 7.8a5 5 0 0 1-7-7L12 5.5a3.3 3.3 0 0 1 4.7 4.7l-7.8 7.8a1.7 1.7 0 0 1-2.4-2.4l7-7" />,
   };
   return (
     <svg
@@ -327,7 +330,27 @@ function CodeBlock({ code, lang }) {
   );
 }
 
-/* عرض بسيط: فقرات + **عريض** + كتل كود بلغة وزر نسخ */
+/* عرض Markdown أنيق: عناوين وقوائم وجداول وروابط وكود مضمّن */
+function renderInline(line, keyBase) {
+  return line
+    .split(/(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\([^)\s]+\))/g)
+    .filter(Boolean)
+    .map((seg, m) => {
+      const key = `${keyBase}-${m}`;
+      if (seg.startsWith('**')) return <strong key={key}>{seg.slice(2, -2)}</strong>;
+      if (seg.startsWith('`')) return <code key={key} className="zeno-inline-code">{seg.slice(1, -1)}</code>;
+      const link = seg.match(/^\[([^\]]+)\]\(([^)\s]+)\)$/);
+      if (link && /^https?:\/\//i.test(link[2])) {
+        return (
+          <a key={key} href={link[2]} target="_blank" rel="noreferrer noopener" className="zeno-link">
+            {link[1]}
+          </a>
+        );
+      }
+      return seg;
+    });
+}
+
 function renderRich(text) {
   const parts = text.split(/(```\w*\n[\s\S]*?(?:```|$))/g).filter(Boolean);
   return parts.flatMap((part, i) => {
@@ -336,26 +359,126 @@ function renderRich(text) {
       const code = part.replace(/^```\w*\n?/, '').replace(/```$/, '');
       return [<CodeBlock key={i} code={code} lang={lang} />];
     }
-    return part
-      .split('\n\n')
-      .filter((block) => block.trim())
-      .map((block, j) => (
-        <p key={`${i}-${j}`}>
-          {block.split('\n').map((line, k, lines) => (
-            <span key={k}>
-              {line.split(/(\*\*[^*]+\*\*)/g).map((seg, m) =>
-                seg.startsWith('**') ? (
-                  <strong key={m}>{seg.slice(2, -2)}</strong>
-                ) : (
-                  seg
-                ),
-              )}
-              {k < lines.length - 1 ? <br /> : null}
-            </span>
+    const lines = part.split('\n');
+    const out = [];
+    let list = null;
+    let table = null;
+    const flushList = () => {
+      if (!list) return;
+      const Tag = list.ordered ? 'ol' : 'ul';
+      out.push(
+        <Tag key={`l-${out.length}`} className="zeno-md-list">
+          {list.items.map((item, j) => (
+            <li key={j}>{renderInline(item, `li-${out.length}-${j}`)}</li>
           ))}
-        </p>
-      ));
+        </Tag>,
+      );
+      list = null;
+    };
+    const flushTable = () => {
+      if (!table) return;
+      out.push(
+        <div key={`t-${out.length}`} className="zeno-table-wrap">
+          <table className="zeno-table">
+            <thead>
+              <tr>{table.head.map((cell, j) => <th key={j}>{renderInline(cell, `th-${j}`)}</th>)}</tr>
+            </thead>
+            <tbody>
+              {table.rows.map((row, r) => (
+                <tr key={r}>{row.map((cell, j) => <td key={j}>{renderInline(cell, `td-${r}-${j}`)}</td>)}</tr>
+              ))}
+            </tbody>
+          </table>
+        </div>,
+      );
+      table = null;
+    };
+    const cellsOf = (line) =>
+      line.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
+    for (let n = 0; n < lines.length; n += 1) {
+      const line = lines[n];
+      const trimmed = line.trim();
+      if (!trimmed) { flushList(); flushTable(); continue; }
+      const heading = trimmed.match(/^(#{1,4})\s+(.*)$/);
+      if (heading) {
+        flushList(); flushTable();
+        const level = Math.min(heading[1].length + 2, 6);
+        const Tag = `h${level}`;
+        out.push(<Tag key={`h-${n}`} className="zeno-md-heading">{renderInline(heading[2], `h-${n}`)}</Tag>);
+        continue;
+      }
+      if (/^(-{3,}|\*{3,})$/.test(trimmed)) {
+        flushList(); flushTable();
+        out.push(<hr key={`hr-${n}`} className="zeno-md-hr" />);
+        continue;
+      }
+      if (trimmed.startsWith('> ')) {
+        flushList(); flushTable();
+        out.push(<blockquote key={`q-${n}`} className="zeno-md-quote">{renderInline(trimmed.slice(2), `q-${n}`)}</blockquote>);
+        continue;
+      }
+      if (trimmed.startsWith('|') && /^\|?[\s:|-]+\|?$/.test(lines[n + 1]?.trim() || '') && lines[n + 1]?.includes('-')) {
+        flushList();
+        table = { head: cellsOf(trimmed), rows: [] };
+        n += 1;
+        continue;
+      }
+      if (table && trimmed.startsWith('|')) { table.rows.push(cellsOf(trimmed)); continue; }
+      flushTable();
+      const bullet = trimmed.match(/^[-*]\s+(.*)$/);
+      const numbered = trimmed.match(/^\d+[.)]\s+(.*)$/);
+      if (bullet || numbered) {
+        const ordered = Boolean(numbered);
+        if (!list || list.ordered !== ordered) { flushList(); list = { ordered, items: [] }; }
+        list.items.push((bullet || numbered)[1]);
+        continue;
+      }
+      flushList();
+      out.push(<p key={`p-${n}`}>{renderInline(trimmed, `p-${n}`)}</p>);
+    }
+    flushList(); flushTable();
+    return out;
   });
+}
+
+/* صندوق المتغيرات داخل رسالة المستخدم */
+function VariablesBoxView({ variables }) {
+  if (!variables?.length) return null;
+  return (
+    <div className="zeno-vars-view" aria-label="Variables sent with this message">
+      <span className="zeno-vars-view-head">
+        <ZIcon name="braces" className="zeno-icon zeno-icon-sm" />
+        Variables
+      </span>
+      <dl>
+        {variables.map((v) => (
+          <div key={v.id || v.name} className="zeno-vars-view-row">
+            <dt>{v.name}</dt>
+            <dd>{v.value}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+}
+
+function AttachmentView({ attachment }) {
+  if (!attachment) return null;
+  if (attachment.kind === 'image' && attachment.dataUrl) {
+    return (
+      <figure className="zeno-attachment-image">
+        <img src={attachment.dataUrl} alt={attachment.name} loading="lazy" />
+        <figcaption>{attachment.name} · {formatBytes(attachment.size)}</figcaption>
+      </figure>
+    );
+  }
+  return (
+    <span className="zeno-attachment">
+      <ZIcon name={attachment.kind === 'image' ? 'image' : 'file'} className="zeno-icon zeno-icon-sm" />
+      <span className="zeno-attachment-name">{attachment.name}</span>
+      <small>{formatBytes(attachment.size)}{attachment.type ? ` · ${attachment.type.split('/').pop()}` : ''}</small>
+    </span>
+  );
 }
 
 /* نتيجة تعديل ملف: diff + النسخة المعدلة مع نسخ/تنزيل */
@@ -429,6 +552,7 @@ function blankConversation() {
     modelId: 'zen-s',
     modeId: 'deep',
     styleId: 'normal',
+    variables: [],
   };
 }
 
@@ -482,7 +606,9 @@ export function AgentSection() {
   const [conversations, setConversations] = useState(stored.conversations);
   const [activeId, setActiveId] = useState(stored.activeId);
   const [input, setInput] = useState('');
-  const [attachment, setAttachment] = useState(null);
+  const [attachments, setAttachments] = useState([]);
+  const [dragging, setDragging] = useState(false);
+  const [varsOpen, setVarsOpen] = useState(false);
   const [thinking, setThinking] = useState(false);
   const [streaming, setStreaming] = useState(false);
   const [busyChatId, setBusyChatId] = useState(null);
@@ -517,6 +643,7 @@ export function AgentSection() {
   const model = MODELS.find((m) => m.id === modelId);
   const mode = MODES.find((m) => m.id === modeId);
   const style = STYLES.find((s) => s.id === styleId);
+  const variables = Array.isArray(active.variables) ? active.variables : [];
   const busy = thinking || streaming;
   const thinkingHere = thinking && busyChatId === active.id;
 
@@ -621,19 +748,56 @@ export function AgentSection() {
     setBusyChatId(null);
   };
 
-  /* تجهيز المرفق: قراءة محتواه نصيًا لإرساله للـAPI الحقيقي */
-  const prepareAttachment = async (att) => {
-    if (!att) return null;
-    if (typeof att.content === 'string') return att;
-    try {
-      const content = await att.text();
-      return { name: att.name, size: att.size, content: content.slice(0, 300000) };
-    } catch {
-      return { name: att.name, size: att.size, content: '' };
+  /* تجهيز المرفقات: نصوص تُقرأ للـAPI، وصور تُعرض وتُرسل كبيانات */
+  const MAX_FILES = 8;
+  const MAX_FILE_BYTES = 4 * 1024 * 1024;
+  const TEXT_EXT = /\.(lua|luau|txt|md|json|js|ts|jsx|tsx|css|html|xml|csv|log|cfg|ini|ya?ml)$/i;
+
+  const readAsDataUrl = (file) =>
+    new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+      reader.onerror = () => resolve('');
+      reader.readAsDataURL(file);
+    });
+
+  const addFiles = async (fileList) => {
+    const incoming = Array.from(fileList || []);
+    if (!incoming.length) return;
+    const room = MAX_FILES - attachments.length;
+    if (room <= 0) {
+      setNotice(`You can attach up to ${MAX_FILES} files per message.`);
+      return;
     }
+    const accepted = [];
+    for (const file of incoming.slice(0, room)) {
+      if (file.size > MAX_FILE_BYTES) {
+        setNotice(`"${file.name}" is larger than 4 MB and was skipped.`);
+        continue;
+      }
+      const isImage = file.type.startsWith('image/');
+      const isText = file.type.startsWith('text/') || TEXT_EXT.test(file.name) || !file.type;
+      if (!isImage && !isText) {
+        setNotice(`"${file.name}" is not a text or image file Zeno can read yet.`);
+        continue;
+      }
+      accepted.push({
+        id: uid(),
+        name: file.name,
+        size: file.size,
+        type: file.type || 'text/plain',
+        kind: isImage ? 'image' : 'file',
+        content: isText ? (await file.text().catch(() => '')).slice(0, 300000) : '',
+        dataUrl: isImage ? await readAsDataUrl(file) : '',
+      });
+    }
+    if (incoming.length > room) {
+      setNotice(`Only the first ${room} file(s) were attached (max ${MAX_FILES}).`);
+    }
+    if (accepted.length) setAttachments((current) => [...current, ...accepted]);
   };
 
-  const runReply = async (chatId, prompt, sentAttachment, historyMessages = []) => {
+  const runReply = async (chatId, prompt, sentAttachments, historyMessages = [], sentVariables = []) => {
     const apiMode = modeId === 'deep' ? 'deepthink' : modeId;
     const replyId = uid();
     const controller = new AbortController();
@@ -769,9 +933,28 @@ export function AgentSection() {
       }
 
       /* 2) رابط في الطلب: جلب الملف ثم قراءته عند الحاجة */
-      let file = sentAttachment?.content
-        ? { name: sentAttachment.name, content: sentAttachment.content }
+      const sentFiles = (Array.isArray(sentAttachments)
+        ? sentAttachments
+        : sentAttachments
+          ? [sentAttachments]
+          : []
+      ).filter(Boolean);
+      let file = sentFiles.find((f) => f.content)
+        ? { name: sentFiles.find((f) => f.content).name, content: sentFiles.find((f) => f.content).content }
         : null;
+      if (sentVariables.length) {
+        contextParts.push(
+          `User variables (use these exact values):
+${sentVariables
+            .map((v) => `${v.name} = ${v.value}`)
+            .join('\n')}`,
+        );
+      }
+      for (const image of sentFiles.filter((f) => f.kind === 'image')) {
+        contextParts.push(
+          `User attached an image named "${image.name}" (${formatBytes(image.size)}). If you cannot see image pixels, say so honestly and ask what to check in it.`,
+        );
+      }
       const url = prompt.match(URL_RE)?.[0];
       if (url) {
         const fetched = await runStep(
@@ -798,36 +981,50 @@ export function AgentSection() {
         }
       }
 
-      /* 3) ملف مرفق أو مذكور أو مجلوب: قراءته */
+      /* 3) ملفات مرفقة أو مذكورة أو مجلوبة: قراءتها واحدًا واحدًا */
       const mentionedFile = prompt.match(FILE_RE)?.[0];
       const wantsEdit = EDIT_RE.test(prompt);
-      if (file || mentionedFile) {
-        const name = file?.name || mentionedFile;
+      const readTargets = sentFiles.filter((f) => f.content).slice(0, 4);
+      if (!readTargets.length && file) readTargets.push(file);
+      if (!readTargets.length && mentionedFile) {
+        readTargets.push({ name: mentionedFile, content: '' });
+      }
+      for (const target of readTargets) {
         const read = await runStep(
           'read',
-          name,
+          target.name,
           () =>
             zenoReadFile(
-              { name, content: file?.content || '', question: prompt, model: modelId },
+              { name: target.name, content: target.content || '', question: prompt, model: modelId },
               { signal },
             ),
           (data) =>
             summaryOf(data, ['summary', 'analysis', 'text', 'result']) ||
-            `Read ${name}.`,
+            `Read ${target.name}.`,
         );
         const readSummary = summaryOf(read, ['summary', 'analysis', 'text', 'result']);
-        if (readSummary) contextParts.push(`File ${name}:\n${readSummary}`);
+        if (readSummary) contextParts.push(`File ${target.name}:\n${readSummary}`);
+        if (target.content) {
+          contextParts.push(
+            `File ${target.name} content:\n${target.content.slice(0, 60000)}`,
+          );
+        }
         if (!file && summaryOf(read, ['content'])) {
-          file = { name, content: read.content };
+          file = { name: target.name, content: read.content };
         }
       }
 
       /* 4) بحث داخل الملفات المرفقة */
       const documents = [
         ...(file ? [{ name: file.name, content: file.content }] : []),
-        ...historyMessages
-          .filter((m) => m.attachment?.content)
-          .map((m) => ({ name: m.attachment.name, content: m.attachment.content })),
+        ...historyMessages.flatMap((m) =>
+          (m.attachments || (m.attachment ? [m.attachment] : []))
+            .filter((a) => a?.content)
+            .map((a) => ({ name: a.name, content: a.content })),
+        ),
+        ...sentFiles
+          .filter((f) => f.content)
+          .map((f) => ({ name: f.name, content: f.content })),
       ].filter(
         (doc, index, all) =>
           all.findIndex((other) => other.name === doc.name) === index,
@@ -1058,7 +1255,7 @@ export function AgentSection() {
 
   const send = async (rawText) => {
     const text = (rawText ?? input).trim();
-    if ((!text && !attachment) || busy) return;
+    if ((!text && !attachments.length) || busy) return;
     if (credits < model.cost) {
       setNotice(
         `Out of credits for ${model.name}. Switch to Zen S or wait for your credits to refill.`,
@@ -1066,35 +1263,43 @@ export function AgentSection() {
       return;
     }
     setNotice(null);
-    const sentAttachment = await prepareAttachment(attachment);
+    const sentAttachments = attachments;
+    const sentVariables = variables.filter((v) => v.name.trim());
     const chatId = active.id;
     const isFirst = messages.length === 0;
     const historyMessages = messages;
+    const fallbackText = sentAttachments.length
+      ? 'Please look at my attached file(s).'
+      : 'Hello';
     patchConversation(chatId, (c) => ({
       title: isFirst
-        ? (text || sentAttachment?.name || 'New chat').slice(0, 48)
+        ? (text || sentAttachments[0]?.name || 'New chat').slice(0, 48)
         : c.title,
       messages: [
         ...c.messages,
         {
           id: uid(),
           role: 'user',
-          text: text || 'Please look at my file.',
-          attachment: sentAttachment
-            ? {
-                name: sentAttachment.name,
-                size: sentAttachment.size,
-                /* المحتوى محفوظ محليًا حتى تعمل إعادة المحاولة والتوليد */
-                content: sentAttachment.content?.slice(0, 120000) || '',
-              }
-            : null,
+          text: text || fallbackText,
+          attachments: sentAttachments.map((a) => ({
+            id: a.id,
+            name: a.name,
+            size: a.size,
+            type: a.type,
+            kind: a.kind,
+            /* المحتوى محفوظ محليًا حتى تعمل إعادة المحاولة والتوليد */
+            content: a.content?.slice(0, 120000) || '',
+            /* الصور الصغيرة فقط تُحفظ حتى لا يمتلئ التخزين */
+            dataUrl: a.dataUrl && a.dataUrl.length < 400000 ? a.dataUrl : '',
+          })),
+          variables: sentVariables.map((v) => ({ ...v })),
         },
       ],
     }));
     setInput('');
-    setAttachment(null);
+    setAttachments([]);
     setOpenMenu(null);
-    runReply(chatId, text || 'Please look at my file.', sentAttachment, historyMessages);
+    runReply(chatId, text || fallbackText, sentAttachments, historyMessages, sentVariables);
   };
 
   const regenerate = (message) => {
@@ -1115,8 +1320,9 @@ export function AgentSection() {
     runReply(
       active.id,
       promptMsg.text,
-      promptMsg.attachment,
+      promptMsg.attachments || (promptMsg.attachment ? [promptMsg.attachment] : []),
       messages.slice(0, promptIndex),
+      promptMsg.variables || variables,
     );
   };
 
@@ -1138,7 +1344,7 @@ export function AgentSection() {
       setNotice(`Out of credits for ${model.name}. Switch to Zen S or wait for a refill.`);
       return;
     }
-    runReply(active.id, text, message.attachment, messages.slice(0, index));
+    runReply(active.id, text, message.attachments || (message.attachment ? [message.attachment] : []), messages.slice(0, index), message.variables || variables);
   };
 
   const rate = (message, value) => {
@@ -1175,7 +1381,7 @@ export function AgentSection() {
     setConversations((current) => [fresh, ...current]);
     setActiveId(fresh.id);
     setInput('');
-    setAttachment(null);
+    setAttachments([]);
     setNotice(null);
     setHistoryOpen(false);
     inputRef.current?.focus();
@@ -1184,7 +1390,7 @@ export function AgentSection() {
   const openChat = (id) => {
     setActiveId(id);
     setInput('');
-    setAttachment(null);
+    setAttachments([]);
     setNotice(null);
     setHistoryOpen(false);
     setRenamingId(null);
@@ -1271,7 +1477,29 @@ export function AgentSection() {
   );
 
   return (
-    <section className="zeno" aria-label="Zeno, the Zeox AI Agent">
+    <section
+      className={`zeno${dragging ? ' zeno-dragging' : ''}`}
+      aria-label="Zeno, the Zeox AI Agent"
+      onDragOver={(event) => {
+        event.preventDefault();
+        setDragging(true);
+      }}
+      onDragLeave={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setDragging(false);
+      }}
+      onDrop={(event) => {
+        event.preventDefault();
+        setDragging(false);
+        addFiles(event.dataTransfer.files);
+      }}
+    >
+      {dragging ? (
+        <div className="zeno-drop-overlay" aria-hidden="true">
+          <ZIcon name="paperclip" className="zeno-icon" />
+          <span>Drop files for Zeno</span>
+          <small>Scripts, text files and images — up to 8 files, 4 MB each</small>
+        </div>
+      ) : null}
       <header className="zeno-head">
         <div className="zeno-title">
           <strong>Zeno</strong>
@@ -1527,12 +1755,12 @@ export function AgentSection() {
                   ) : (
                     <>
                       <div className="zeno-user-bubble">
-                        {message.attachment ? (
-                          <span className="zeno-attachment">
-                            <ZIcon name="file" className="zeno-icon zeno-icon-sm" />
-                            {message.attachment.name} · {formatBytes(message.attachment.size)}
-                          </span>
-                        ) : null}
+                        {(message.attachments || (message.attachment ? [message.attachment] : [])).map(
+                          (att) => (
+                            <AttachmentView key={att.id || att.name} attachment={att} />
+                          ),
+                        )}
+                        <VariablesBoxView variables={message.variables} />
                         <p>{message.text}</p>
                       </div>
                       {!busy ? (
@@ -1679,18 +1907,100 @@ export function AgentSection() {
           ))}
         </div>
 
-        {attachment ? (
-          <div className="zeno-attached">
-            <ZIcon name="file" className="zeno-icon zeno-icon-sm" />
-            <span>
-              {attachment.name} · {formatBytes(attachment.size)}
-            </span>
+        {attachments.length ? (
+          <div className="zeno-attach-tray" aria-label="Attached files">
+            {attachments.map((att) => (
+              <span key={att.id} className="zeno-attach-chip">
+                {att.kind === 'image' && att.dataUrl ? (
+                  <img src={att.dataUrl} alt="" className="zeno-attach-thumb" />
+                ) : (
+                  <ZIcon name={att.kind === 'image' ? 'image' : 'file'} className="zeno-icon zeno-icon-sm" />
+                )}
+                <span className="zeno-attach-meta">
+                  <span className="zeno-attachment-name">{att.name}</span>
+                  <small>{formatBytes(att.size)} · {(att.type || 'file').split('/').pop()}</small>
+                </span>
+                <button
+                  type="button"
+                  aria-label={`Remove ${att.name}`}
+                  onClick={() =>
+                    setAttachments((current) => current.filter((a) => a.id !== att.id))
+                  }
+                >
+                  <ZIcon name="x" className="zeno-icon zeno-icon-sm" />
+                </button>
+              </span>
+            ))}
+          </div>
+        ) : null}
+
+        {varsOpen ? (
+          <div className="zeno-vars-panel" aria-label="Variables box">
+            <div className="zeno-vars-head">
+              <span>
+                <ZIcon name="braces" className="zeno-icon zeno-icon-sm" />
+                Variables Box
+              </span>
+              <small>Sent with every message in this chat</small>
+              <button type="button" aria-label="Close variables" onClick={() => setVarsOpen(false)}>
+                <ZIcon name="x" className="zeno-icon zeno-icon-sm" />
+              </button>
+            </div>
+            {variables.length === 0 ? (
+              <p className="zeno-vars-empty">No variables yet. Add one, like <code>PlaceId</code> = <code>123456</code>.</p>
+            ) : (
+              variables.map((variable) => (
+                <div key={variable.id} className="zeno-vars-row">
+                  <input
+                    value={variable.name}
+                    placeholder="Name"
+                    aria-label="Variable name"
+                    onChange={(event) =>
+                      patchConversation(active.id, {
+                        variables: variables.map((v) =>
+                          v.id === variable.id ? { ...v, name: event.target.value } : v,
+                        ),
+                      })
+                    }
+                  />
+                  <span aria-hidden="true">=</span>
+                  <input
+                    value={variable.value}
+                    placeholder="Value"
+                    aria-label="Variable value"
+                    onChange={(event) =>
+                      patchConversation(active.id, {
+                        variables: variables.map((v) =>
+                          v.id === variable.id ? { ...v, value: event.target.value } : v,
+                        ),
+                      })
+                    }
+                  />
+                  <button
+                    type="button"
+                    aria-label={`Delete variable ${variable.name || ''}`}
+                    onClick={() =>
+                      patchConversation(active.id, {
+                        variables: variables.filter((v) => v.id !== variable.id),
+                      })
+                    }
+                  >
+                    <ZIcon name="trash" className="zeno-icon zeno-icon-sm" />
+                  </button>
+                </div>
+              ))
+            )}
             <button
               type="button"
-              aria-label="Remove attachment"
-              onClick={() => setAttachment(null)}
+              className="zeno-vars-add"
+              onClick={() =>
+                patchConversation(active.id, {
+                  variables: [...variables, { id: uid(), name: '', value: '' }],
+                })
+              }
             >
-              <ZIcon name="x" className="zeno-icon zeno-icon-sm" />
+              <ZIcon name="plus" className="zeno-icon zeno-icon-sm" />
+              Add variable
             </button>
           </div>
         ) : null}
@@ -1713,6 +2023,13 @@ export function AgentSection() {
               event.target.style.height = 'auto';
               event.target.style.height = `${Math.min(event.target.scrollHeight, 140)}px`;
             }}
+            onPaste={(event) => {
+              const files = Array.from(event.clipboardData?.files || []);
+              if (files.length) {
+                event.preventDefault();
+                addFiles(files);
+              }
+            }}
             onKeyDown={(event) => {
               if (event.key === 'Enter' && !event.shiftKey) {
                 event.preventDefault();
@@ -1733,11 +2050,26 @@ export function AgentSection() {
               <input
                 ref={fileRef}
                 type="file"
+                multiple
                 className="visually-hidden"
-                accept=".lua,.luau,.txt,.md,.json,.js,.ts"
-                aria-label="Attach a file for Zeno"
-                onChange={(event) => setAttachment(event.target.files?.[0] || null)}
+                accept=".lua,.luau,.txt,.md,.json,.js,.ts,.jsx,.tsx,.css,.html,.csv,.log,image/*"
+                aria-label="Attach files for Zeno"
+                onChange={(event) => {
+                  addFiles(event.target.files);
+                  event.target.value = '';
+                }}
               />
+              <button
+                type="button"
+                className={`zeno-round zeno-vars-toggle${varsOpen || variables.length ? ' zeno-vars-toggle-on' : ''}`}
+                aria-label="Variables box"
+                aria-expanded={varsOpen}
+                title="Variables Box"
+                onClick={() => setVarsOpen((open) => !open)}
+              >
+                <ZIcon name="braces" className="zeno-icon" />
+                {variables.length ? <small>{variables.length}</small> : null}
+              </button>
 
               <div className="zeno-menu-wrap" data-zeno-menu>
                 {menuButton('style', style.label, 'feather')}
@@ -1820,7 +2152,7 @@ export function AgentSection() {
                   type="submit"
                   className="zeno-send"
                   aria-label="Send message"
-                  disabled={!input.trim() && !attachment}
+                  disabled={!input.trim() && !attachments.length}
                 >
                   <ZIcon name="send" className="zeno-icon" />
                 </button>
