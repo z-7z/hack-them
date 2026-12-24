@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Dropdown, useConfirm } from '../components/controls.jsx';
 import {
   AVAILABLE_LANGUAGES,
@@ -235,22 +235,49 @@ export function SettingsSection({ ctx }) {
   const { settings, saveSettings, resetSettings, theme, setTheme, user } = ctx;
   const [draft, setDraft] = useState(settings);
   const [saved, setSaved] = useState(false);
+  const draftRef = useRef(draft);
+  const saveTimerRef = useRef(null);
 
+  // مزامنة المسودة مع الإعدادات المحفوظة (تحميل Supabase أو ثيم من الشريط)
+  // حتى لا تحفظ المسودة القديمة فوق قيم أحدث
+  useEffect(() => {
+    draftRef.current = settings;
+    setDraft(settings);
+  }, [settings]);
+
+  useEffect(() => () => clearTimeout(saveTimerRef.current), []);
+
+  // حفظ تلقائي فور كل تغيير — زر الحفظ لم يعد شرطًا لبقاء الإعداد
   const set = (key, value) => {
-    setDraft((current) => ({ ...current, [key]: value }));
-    setSaved(false);
+    const next = { ...draftRef.current, [key]: value };
+    draftRef.current = next;
+    setDraft(next);
+    if (key === 'displayName') {
+      setSaved(false);
+      clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = setTimeout(() => {
+        saveSettings(draftRef.current);
+        setSaved(true);
+      }, 700);
+    } else {
+      saveSettings(next);
+      setSaved(true);
+    }
   };
 
   const handleSave = (event) => {
     event.preventDefault();
-    saveSettings(draft);
+    clearTimeout(saveTimerRef.current);
+    saveSettings({ ...draftRef.current, theme });
     setSaved(true);
   };
 
   const handleReset = () => {
+    clearTimeout(saveTimerRef.current);
     const defaults = resetSettings();
+    draftRef.current = defaults;
     setDraft(defaults);
-    setSaved(false);
+    setSaved(true);
   };
 
   return (
@@ -329,7 +356,7 @@ export function SettingsSection({ ctx }) {
                 id="set-theme"
                 ariaLabel="Theme"
                 value={theme}
-                onChange={(value) => { setTheme(value); set('theme', value); }}
+                onChange={(value) => { setTheme(value); draftRef.current = { ...draftRef.current, theme: value }; setDraft(draftRef.current); setSaved(true); }}
                 options={[
                   { value: 'light', label: 'Light', desc: 'Bright pixel background' },
                   { value: 'dark', label: 'Dark', desc: 'Easy on the eyes at night' },
@@ -394,7 +421,7 @@ export function SettingsSection({ ctx }) {
             Reset defaults
           </button>
           <span className="save-status" role="status" aria-live="polite">
-            {saved ? '✓ Saved — applied instantly.' : ''}
+            {saved ? '✓ Saved automatically — applied instantly.' : 'Saving…'}
           </span>
         </div>
       </form>
@@ -411,18 +438,53 @@ const PROTECTION_OPTIONS = [
   { id: 'randomVm', label: 'Random VM Build', desc: 'A unique opcode map for every build, so no two outputs share the same VM layout.' },
 ];
 
+const PROTECTION_PREFS_KEY = 'zeox-protection-prefs';
+
+function loadProtectionPrefs(settings) {
+  try {
+    const saved = JSON.parse(localStorage.getItem(PROTECTION_PREFS_KEY) || 'null');
+    if (saved) {
+      return {
+        language: LANGUAGES.some((lang) => lang.id === saved.language)
+          ? saved.language
+          : settings.defaultLanguage,
+        strength: STRENGTHS.includes(saved.strength)
+          ? saved.strength
+          : settings.defaultStrength,
+        options: {
+          antiTamper: saved.options?.antiTamper !== false,
+          vm: saved.options?.vm !== false,
+          encryptStrings: saved.options?.encryptStrings !== false,
+          randomVm: Boolean(saved.options?.randomVm),
+        },
+      };
+    }
+  } catch (e) {}
+  return {
+    language: settings.defaultLanguage,
+    strength: settings.defaultStrength,
+    options: { antiTamper: true, vm: true, encryptStrings: true, randomVm: false },
+  };
+}
+
 export function ProtectionSection({ ctx }) {
   const { settings, planInfo, protectFile, refreshFiles } = ctx;
   const plan = planInfo || PLAN;
   const [file, setFile] = useState(null);
-  const [language, setLanguage] = useState(settings.defaultLanguage);
-  const [strength, setStrength] = useState(settings.defaultStrength);
-  const [options, setOptions] = useState({
-    antiTamper: true,
-    vm: true,
-    encryptStrings: true,
-    randomVm: false,
-  });
+  const [initialPrefs] = useState(() => loadProtectionPrefs(settings));
+  const [language, setLanguage] = useState(initialPrefs.language);
+  const [strength, setStrength] = useState(initialPrefs.strength);
+  const [options, setOptions] = useState(initialPrefs.options);
+
+  // حفظ اختيارات الحماية تلقائيًا فور تغييرها
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        PROTECTION_PREFS_KEY,
+        JSON.stringify({ language, strength, options }),
+      );
+    } catch (e) {}
+  }, [language, strength, options]);
   const [dragging, setDragging] = useState(false);
   const [notice, setNotice] = useState(null);
   const [submitting, setSubmitting] = useState(false);

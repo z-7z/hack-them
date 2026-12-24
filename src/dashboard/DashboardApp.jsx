@@ -73,7 +73,7 @@ const SECTION_COMPONENTS = {
   support: SupportSection,
 };
 
-export default function DashboardApp({ route, navigate, theme, setTheme, toggleTheme, user, authChecked }) {
+export default function DashboardApp({ route, navigate, theme, setTheme, user, authChecked }) {
   const sectionId = sectionFromRoute(route) || 'dashboard';
   const [menuOpen, setMenuOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -82,7 +82,47 @@ export default function DashboardApp({ route, navigate, theme, setTheme, toggleT
   const [files, setFiles] = useState([]);
   const [profile, setProfile] = useState(null);
   const userId = user?.id ?? null;
-  const appliedThemeUserRef = useRef(null);
+  const settingsRef = useRef(settings);
+  const themeRef = useRef(theme);
+  const themeChangeSeqRef = useRef(0);
+  useEffect(() => { settingsRef.current = settings; }, [settings]);
+  useEffect(() => { themeRef.current = theme; }, [theme]);
+
+  // حفظ فوري: localStorage أولًا ثم Supabase، دون انتظار زر حفظ
+  const persistSettings = useCallback(
+    (merged) => {
+      settingsRef.current = merged;
+      setSettings(merged);
+      try {
+        localStorage.setItem(SETTINGS_KEY, JSON.stringify(merged));
+        if (merged.theme === 'dark' || merged.theme === 'light') {
+          localStorage.setItem('zeox-theme', merged.theme);
+        }
+      } catch (e) {}
+      if (isSupabaseConfigured && userId) {
+        saveUserSettings(userId, merged).catch(() => {});
+      }
+    },
+    [userId],
+  );
+
+  // تغيير الثيم من أي مكان في الداشبورد يُحفظ تلقائيًا في كل الطبقات.
+  // قبل هذا الإصلاح كان زر الثيم يحفظ محليًا فقط، فتطغى نسخة Supabase
+  // القديمة (فاتح) عليه عند إعادة التحميل ويرجع الثيم فاتحًا.
+  const handleSetTheme = useCallback(
+    (value) => {
+      if (value !== 'dark' && value !== 'light') return;
+      themeChangeSeqRef.current += 1;
+      themeRef.current = value;
+      setTheme(value);
+      persistSettings({ ...settingsRef.current, theme: value });
+    },
+    [persistSettings, setTheme],
+  );
+
+  const handleToggleTheme = useCallback(() => {
+    handleSetTheme(themeRef.current === 'dark' ? 'light' : 'dark');
+  }, [handleSetTheme]);
 
   // إذا كان Supabase مفعّلًا ولا توجد جلسة، الدخول أولًا
   useEffect(() => {
@@ -119,31 +159,57 @@ export default function DashboardApp({ route, navigate, theme, setTheme, toggleT
     };
   }, [userId]);
 
-  // إعدادات المستخدم الحقيقية من user_settings (فوق كاش localStorage الفوري)
+  // إعدادات المستخدم الحقيقية من user_settings (فوق كاش localStorage الفوري).
+  // الثيم: الأحدث زمنيًا يفوز — اختيار المستخدم المحلي المختوم بوقت أحدث
+  // من تحديث القاعدة لا يُستبدل بنسخة قديمة، بل يُدفع للقاعدة لتصحيحها.
   useEffect(() => {
     if (!isSupabaseConfigured || !userId) return undefined;
     let mounted = true;
+    const seqAtStart = themeChangeSeqRef.current;
     fetchUserSettings(userId)
       .then((row) => {
         if (!mounted || !row) return;
-        setSettings((current) => {
-          const merged = { ...current, ...row, displayName: current.displayName };
-          try {
-            localStorage.setItem(SETTINGS_KEY, JSON.stringify(merged));
-          } catch (e) {}
-          return merged;
-        });
-        if (row.theme && appliedThemeUserRef.current !== userId) {
-          appliedThemeUserRef.current = userId;
-          if (row.theme !== theme) setTheme(row.theme);
+        const { updatedAt, ...rowSettings } = row;
+        let localTheme = null;
+        let localThemeAt = 0;
+        try {
+          localTheme = localStorage.getItem('zeox-theme');
+          localThemeAt = Number(localStorage.getItem('zeox-theme-updated-at') || 0);
+        } catch (e) {}
+        const rowAt = updatedAt ? Date.parse(updatedAt) || 0 : 0;
+        const userChangedDuringFetch = themeChangeSeqRef.current !== seqAtStart;
+        const localWins =
+          userChangedDuringFetch ||
+          ((localTheme === 'dark' || localTheme === 'light') &&
+            rowSettings.theme &&
+            localTheme !== rowSettings.theme &&
+            (!localThemeAt || localThemeAt >= rowAt));
+        const chosenTheme = localWins
+          ? themeRef.current
+          : rowSettings.theme || themeRef.current;
+        const merged = {
+          ...settingsRef.current,
+          ...rowSettings,
+          displayName: settingsRef.current.displayName,
+          theme: chosenTheme,
+        };
+        settingsRef.current = merged;
+        setSettings(merged);
+        try {
+          localStorage.setItem(SETTINGS_KEY, JSON.stringify(merged));
+        } catch (e) {}
+        if (chosenTheme !== themeRef.current) {
+          themeRef.current = chosenTheme;
+          setTheme(chosenTheme);
+        }
+        if (localWins && chosenTheme !== rowSettings.theme) {
+          saveUserSettings(userId, merged).catch(() => {});
         }
       })
       .catch(() => {});
     return () => {
       mounted = false;
     };
-    // theme مقصود خارج التبعيات: نطبّق ثيم القاعدة مرة واحدة لكل مستخدم
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userId, setTheme]);
 
   const refreshFiles = useCallback(async () => {
@@ -176,25 +242,32 @@ export default function DashboardApp({ route, navigate, theme, setTheme, toggleT
 
   const saveSettings = useCallback(
     (next) => {
-      const merged = { ...next, theme: next.theme ?? theme };
-      setSettings(merged);
-      try {
-        localStorage.setItem(SETTINGS_KEY, JSON.stringify(merged));
-      } catch (e) {}
-      if (next.displayName) {
+      const merged = {
+        ...settingsRef.current,
+        ...next,
+        theme:
+          next.theme === 'dark' || next.theme === 'light'
+            ? next.theme
+            : themeRef.current,
+      };
+      if (merged.theme !== themeRef.current) {
+        themeChangeSeqRef.current += 1;
+        themeRef.current = merged.theme;
+        setTheme(merged.theme);
+      }
+      if (merged.displayName) {
         setProfile((current) =>
-          current ? { ...current, username: next.displayName } : current,
+          current ? { ...current, username: merged.displayName } : current,
         );
       }
-      if (isSupabaseConfigured && userId) {
-        saveUserSettings(userId, merged).catch(() => {});
-      }
+      persistSettings(merged);
     },
-    [theme, userId],
+    [persistSettings, setTheme],
   );
 
   const resetSettings = useCallback(() => {
-    const defaults = { ...DEFAULT_SETTINGS };
+    // إعادة الافتراضيات لا تقلب الثيم الحالي
+    const defaults = { ...DEFAULT_SETTINGS, theme: themeRef.current };
     saveSettings(defaults);
     return defaults;
   }, [saveSettings]);
@@ -233,7 +306,7 @@ export default function DashboardApp({ route, navigate, theme, setTheme, toggleT
   const ctx = {
     navigate,
     theme,
-    setTheme,
+    setTheme: handleSetTheme,
     user,
     profile,
     displayName,
@@ -327,7 +400,7 @@ export default function DashboardApp({ route, navigate, theme, setTheme, toggleT
             </span>
           </div>
           <div className="dash-foot-actions">
-            <ThemeToggle theme={theme} onToggle={toggleTheme} />
+            <ThemeToggle theme={theme} onToggle={handleToggleTheme} />
             <button type="button" className="btn btn-light btn-small" onClick={handleSignOut}>
               <Icon name="logout" className="dash-icon dash-icon-sm" /> Sign out
             </button>
@@ -404,7 +477,7 @@ export default function DashboardApp({ route, navigate, theme, setTheme, toggleT
           <InternalLink to="/dashboard/protection" navigate={navigate} className="btn btn-dark btn-small dash-topbar-protect">
             <Icon name="zap" className="dash-icon dash-icon-sm" /> Protect
           </InternalLink>
-          <ThemeToggle theme={theme} onToggle={toggleTheme} />
+          <ThemeToggle theme={theme} onToggle={handleToggleTheme} />
           <button type="button" className="dash-user-chip" onClick={() => navigate('/dashboard/settings')} aria-label="Open settings">
             {avatarUrl ? <img src={avatarUrl} alt="" referrerPolicy="no-referrer" /> : <span>{initials || 'Z'}</span>}
             <span className="dash-user-chip-name">{displayName}</span>

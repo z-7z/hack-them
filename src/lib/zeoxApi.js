@@ -65,6 +65,7 @@ export async function fetchUserSettings(userId) {
     confirmDelete: data.confirm_delete !== false,
     autoDownload: Boolean(data.auto_download),
     emailReports: Boolean(data.email_reports),
+    updatedAt: data.updated_at || null,
   };
 }
 

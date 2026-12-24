@@ -15,6 +15,9 @@
       (function () {
         try {
           var saved = localStorage.getItem('zeox-theme');
+          if (saved !== 'dark' && saved !== 'light') {
+            try { saved = JSON.parse(localStorage.getItem('zeox-settings') || '{}').theme; } catch (e) {}
+          }
           var theme =
             saved === 'dark' || saved === 'light'
               ? saved

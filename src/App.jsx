@@ -24,6 +24,8 @@ const getInitialTheme = () => {
   try {
     const saved = localStorage.getItem('zeox-theme');
     if (saved === 'dark' || saved === 'light') return saved;
+    const fromSettings = JSON.parse(localStorage.getItem('zeox-settings') || '{}').theme;
+    if (fromSettings === 'dark' || fromSettings === 'light') return fromSettings;
   } catch (e) {}
   return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
 };
@@ -484,10 +486,28 @@ const PAGE_TITLES = {
 };
 
 export default function App() {
-  const [theme, setTheme] = useState(getInitialTheme);
+  const [theme, setThemeState] = useState(getInitialTheme);
   const [route, navigate] = useRoute();
   const [user, setUser] = useState(null);
   const [authChecked, setAuthChecked] = useState(!isSupabaseConfigured);
+
+  // تطبيق الثيم وحفظه فورًا. ختم الوقت يُكتب عند تغيير المستخدم فقط،
+  // حتى نقارنه بوقت تحديث Supabase ولا تطغى نسخة قديمة على اختيار أحدث.
+  const applyTheme = useCallback((value, { userChange = false } = {}) => {
+    if (value !== 'dark' && value !== 'light') return;
+    setThemeState(value);
+    document.documentElement.dataset.theme = value;
+    document.documentElement.style.colorScheme = value;
+    try {
+      localStorage.setItem('zeox-theme', value);
+      if (userChange) localStorage.setItem('zeox-theme-updated-at', String(Date.now()));
+    } catch (e) {}
+  }, []);
+
+  const setTheme = useCallback(
+    (value) => applyTheme(value, { userChange: true }),
+    [applyTheme],
+  );
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -496,6 +516,15 @@ export default function App() {
       localStorage.setItem('zeox-theme', theme);
     } catch (e) {}
   }, [theme]);
+
+  // مزامنة الثيم بين تبويبات المتصفح فورًا
+  useEffect(() => {
+    const onStorage = (event) => {
+      if (event.key === 'zeox-theme') applyTheme(event.newValue);
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [applyTheme]);
 
   useEffect(() => {
     document.title = PAGE_TITLES[route] || 'Zeox — Obfuscator Files';
@@ -519,8 +548,10 @@ export default function App() {
     };
   }, []);
 
-  const toggleTheme = () =>
-    setTheme((current) => (current === 'dark' ? 'light' : 'dark'));
+  const toggleTheme = useCallback(
+    () => setTheme(theme === 'dark' ? 'light' : 'dark'),
+    [setTheme, theme],
+  );
 
   return (
     <main className="page">
