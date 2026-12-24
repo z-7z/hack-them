@@ -2145,8 +2145,8 @@ button.chip-soon:hover {
 /* ===== هوية Zeox وبطاقات داشبورد أنظف ===== */
 .dash-crumb { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
 .dash-crumb-logo {
-  width: 24px;
-  height: 24px;
+  width: 31px;
+  height: 21px;
   flex: none;
   color: var(--text);
 }
