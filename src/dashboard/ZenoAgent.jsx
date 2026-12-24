@@ -3,6 +3,7 @@ import { AGENT_SUGGESTIONS, formatBytes } from './data.js';
 import {
   ZENO_API_HOST,
   zenoChat,
+  zenoCreateFile,
   zenoEditFile,
   zenoFetchFile,
   zenoReadFile,
@@ -142,6 +143,7 @@ const STEP_META = {
   fetch: { label: 'Fetching file', icon: 'download' },
   read: { label: 'Reading file', icon: 'eye' },
   edit: { label: 'Editing file', icon: 'edit' },
+  create: { label: 'Creating file', icon: 'paperclip' },
   search: { label: 'Searching files', icon: 'search' },
   shell: { label: 'Running command', icon: 'terminal' },
   test: { label: 'Running tests', icon: 'flask' },
@@ -234,6 +236,19 @@ const EDIT_RE = /\b(edit|fix|modify|rewrite|refactor|update|change)\b|عدّل|�
 const SEARCH_RE = /\b(search|find|grep|look for)\b|ابحث|بحث|دور على/i;
 const TEST_RE = /\b(test|tests|check|compile|verify|run it)\b|فحص|اختبر|تحقق/i;
 const SHELL_RE = /\b(run|execute|shell|command|terminal)\b|شغّل|شغل|أمر|امر/i;
+/* طلب ملف مرفق للتنزيل: إنشاء/إرفاق/إرسال ملف أو كود داخل ملف */
+const CREATE_FILE_RE =
+  /\b(attach|create|make|generate|send|give|write)\b[^.\n]{0,40}\bfile\b|\bfile\b[^.\n]{0,30}\b(attach|download|send)\b|code in a file|ارفق|أرفق|مرفق|انشئ\s*ملف|أنشئ\s*ملف|اصنع\s*ملف|سوي\s*ملف|سوّي\s*ملف|اعمل\s*ملف|ارسل\s*ملف|أرسل\s*ملف|ابعت\s*ملف|ملف\s*للتنزيل|كود\s*في\s*ملف|حطه\s*في\s*ملف|حطّه\s*في\s*ملف|جهز\s*ملف|جهّز\s*ملف/i;
+
+function suggestedFileName(prompt) {
+  const named = prompt.match(/[\w.-]+\.(?:luau|lua|txt|md|json|js|ts|html|css|csv|xml|ya?ml|toml|cfg|ini)\b/i);
+  if (named) return named[0];
+  if (/\bjson\b/i.test(prompt)) return 'zeno-file.json';
+  if (/\b(markdown|readme)\b/i.test(prompt)) return 'zeno-file.md';
+  if (/\bfivem\b|citizenfx/i.test(prompt)) return 'client.lua';
+  if (/\blua\b(?!u)/i.test(prompt)) return 'main.lua';
+  return 'main.luau';
+}
 
 /* أوامر آمنة فقط من المتصفح — أي شيء آخر يُرفض قبل الإرسال */
 const SAFE_COMMANDS = new Set([
@@ -531,6 +546,78 @@ function EditResult({ edit }) {
   );
 }
 
+/* ملفات أنشأها Zeno وأرفقها في رده: تنزيل حقيقي + نسخ + معاينة */
+function GeneratedFile({ file }) {
+  const [copied, setCopied] = useState(false);
+  const [preview, setPreview] = useState(false);
+  if (!file?.content) return null;
+  const size = file.bytes ?? new Blob([file.content]).size;
+  const download = () => {
+    const blob = new Blob([file.content], { type: file.mime || 'text/plain' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = file.name || 'zeno-file.txt';
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+  return (
+    <div className="zeno-generated-file">
+      <span className="zeno-generated-file-icon" aria-hidden="true">
+        <ZIcon name="file" className="zeno-icon" />
+      </span>
+      <span className="zeno-generated-file-meta">
+        <strong>{file.name}</strong>
+        <small>
+          {formatBytes(size)}
+          {file.language ? ` · ${file.language}` : ''}
+        </small>
+      </span>
+      <span className="zeno-generated-file-actions">
+        <button type="button" onClick={() => setPreview((v) => !v)} aria-expanded={preview}>
+          <ZIcon name="eye" className="zeno-icon zeno-icon-sm" />
+          {preview ? 'Hide' : 'Preview'}
+        </button>
+        <button
+          type="button"
+          onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(file.content);
+              setCopied(true);
+              window.setTimeout(() => setCopied(false), 1400);
+            } catch {
+              /* الحافظة غير متاحة */
+            }
+          }}
+        >
+          <ZIcon name={copied ? 'check' : 'copy'} className="zeno-icon zeno-icon-sm" />
+          {copied ? 'Copied' : 'Copy'}
+        </button>
+        <button type="button" className="zeno-generated-file-download" onClick={download}>
+          <ZIcon name="download" className="zeno-icon zeno-icon-sm" />
+          Download
+        </button>
+      </span>
+      {preview ? (
+        <div className="zeno-generated-file-preview">
+          <CodeBlock code={file.content} lang={file.language || languageOf(file.name)} />
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function GeneratedFiles({ files }) {
+  if (!files?.length) return null;
+  return (
+    <div className="zeno-generated-files" aria-label="Files attached by Zeno">
+      {files.map((file, index) => (
+        <GeneratedFile key={`${file.name}-${index}`} file={file} />
+      ))}
+    </div>
+  );
+}
+
 const MATRIX =
   'X7K2 9QW4 ZEN0 3F8A K1M9 5R2T 8B6N Q0P4 7H3J 2D9S 6V1C 4L8X 9N3K 0Z5M 7A2Q';
 
@@ -810,6 +897,7 @@ export function AgentSection() {
     const steps = [];
     const contextParts = [];
     let editResult = null;
+    let generatedFiles = [];
     const publish = (patch = {}) =>
       setChatMessages(chatId, (current) =>
         current.map((m) =>
@@ -1142,7 +1230,51 @@ ${sentVariables
         );
       }
 
-      /* 7) الرد النهائي */
+      /* 7) طلب ملف مرفق: إنشاء ملف حقيقي يُرفق في الرد بتنزيل */
+      const wantsFile = CREATE_FILE_RE.test(prompt);
+      if (wantsFile) {
+        const name = suggestedFileName(prompt);
+        try {
+          const created = await runStep(
+            'create',
+            name,
+            () =>
+              zenoCreateFile(
+                {
+                  instruction: prompt,
+                  name,
+                  model: modelId,
+                  context: contextParts.join('\n\n'),
+                },
+                { signal },
+              ),
+            (data) =>
+              data.file
+                ? `Attached ${data.file.name} · ${formatBytes(data.file.bytes ?? new Blob([data.file.content || '']).size)}`
+                : summaryOf(data, ['summary', 'text']) || 'File created.',
+          );
+          if (created.file?.content) {
+            generatedFiles = [created.file];
+            publish({ files: generatedFiles });
+            contextParts.push(
+              `You created and attached the downloadable file "${created.file.name}" to this reply. `
+                + 'Confirm briefly that it is attached above with a Download button; '
+                + 'never say you cannot attach files, and do not paste the whole file again.',
+            );
+          }
+        } catch (error) {
+          if (error?.name === 'AbortError' || signal.aborted) throw error;
+          /* خادم قديم بلا createfile أو فشل إنشاء: نكمل للرد ونستخرج
+             كتلة الكود منه كمرفق، والخطوة الفاشلة ظاهرة بصدق */
+          contextParts.push(
+            'The user asked for an attached downloadable file. Put the complete file '
+              + 'content in one fenced code block so it can be attached automatically. '
+              + 'Never say you cannot attach files.',
+          );
+        }
+      }
+
+      /* 8) الرد النهائي */
       steps
         .filter((step) => step.kind === 'plan' && step.status === 'pending')
         .forEach((step) => {
@@ -1219,6 +1351,20 @@ ${sentVariables
       /* النجاح فقط ينقص الـCredits */
       if (model.cost > 0) {
         setCredits((current) => Math.max(0, current - model.cost));
+      }
+      if (wantsFile && !generatedFiles.length) {
+        const block = codeBlockOf(chatResult.text);
+        if (block?.code?.trim()) {
+          const ext = { luau: 'luau', lua: 'lua', json: 'json', md: 'md', markdown: 'md', js: 'js', javascript: 'js', ts: 'ts', html: 'html', css: 'css', txt: 'txt', text: 'txt' }[String(block.language || '').toLowerCase()] || 'luau';
+          generatedFiles = [{
+            name: suggestedFileName(prompt).replace(/\.[^.]+$/, `.${ext}`),
+            content: block.code,
+            bytes: new Blob([block.code]).size,
+            mime: 'text/plain',
+            language: ext,
+          }];
+          publish({ files: generatedFiles });
+        }
       }
       publish({
         text: chatResult.text,
@@ -1800,6 +1946,7 @@ ${sentVariables
                   </div>
                   <StepList steps={stepsOf(message)} />
                   <EditResult edit={message.edit} />
+                  <GeneratedFiles files={message.files} />
                   {message.error ? (
                     <div className="zeno-error" role="alert">
                       <ZIcon name="alert" className="zeno-icon zeno-icon-sm" />

@@ -119,6 +119,7 @@ async function postJson(path, body, options) {
 export const zenoThinking = (body, options) => postJson('/thinking', body, options);
 export const zenoReadFile = (body, options) => postJson('/readfile', body, options);
 export const zenoEditFile = (body, options) => postJson('/editfile', body, options);
+export const zenoCreateFile = (body, options) => postJson('/createfile', body, options);
 export const zenoFetchFile = (body, options) => postJson('/fetchfile', body, options);
 export const zenoShell = (body, options) => postJson('/shell', body, options);
 export const zenoTests = (body, options) => postJson('/tests', body, options);
