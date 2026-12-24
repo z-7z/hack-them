@@ -31,16 +31,16 @@ import {
 
 // ترتيب الشريط الجانبي كما طلبه المستخدم، مع تابات مقترحة في الأخير
 export const SECTIONS = [
-  { groupStart: 'Overview', id: 'dashboard', label: 'Dashboard', icon: 'dashboard', path: '/dashboard' },
+  { groupStart: 'AI Agent', id: 'agent', label: 'Zeno', icon: 'agent', path: '/dashboard/agent' },
+  { id: 'dashboard', label: 'Dashboard', icon: 'dashboard', path: '/dashboard' },
   { id: 'settings', label: 'Settings', icon: 'settings', path: '/dashboard/settings' },
-  { divider: true, group: 'Protection' },
+  { divider: true, group: 'Tools' },
   { id: 'protection', label: 'Protection', icon: 'protection', path: '/dashboard/protection' },
   { id: 'latest', label: 'Latest', icon: 'latest', path: '/dashboard/latest' },
   { id: 'updates', label: 'Updates', icon: 'updates', path: '/dashboard/updates' },
   { divider: true, group: 'Resources' },
   { id: 'about', label: 'About Us', icon: 'about', path: '/dashboard/about' },
   { id: 'docs', label: 'Docs', icon: 'docs', path: '/dashboard/docs' },
-  { id: 'agent', label: 'Zeno', icon: 'agent', path: '/dashboard/agent' },
   { divider: true, group: 'Account' },
   { id: 'api-keys', label: 'API Keys', icon: 'key', path: '/dashboard/api-keys' },
   { id: 'billing', label: 'Billing', icon: 'billing', path: '/dashboard/billing' },
@@ -371,7 +371,7 @@ export default function DashboardApp({ route, navigate, theme, setTheme, user, a
                 {section.id === 'latest' && files.length ? (
                   <span className="nav-pill nav-count">{files.length}</span>
                 ) : null}
-                {section.id === 'protection' ? <span className="nav-pill nav-live">Luau · Lua · LuaJIT</span> : null}
+                {section.id === 'agent' ? <span className="nav-pill nav-live">AI</span> : section.id === 'protection' ? <span className="nav-pill nav-live">4 languages</span> : null}
               </InternalLink>
               </Fragment>
             ),
@@ -493,7 +493,7 @@ export default function DashboardApp({ route, navigate, theme, setTheme, user, a
           Portal في body لأن أنميشن الصفحة يبقي transform فيكسر fixed */}
       {createPortal(
       <nav className="dash-tabbar" aria-label="Dashboard tabs">
-        {['dashboard', 'protection', 'latest', 'agent'].map((id) => {
+        {['agent', 'dashboard', 'protection', 'latest'].map((id) => {
           const section = SECTIONS.find((item) => item.id === id);
           return (
             <InternalLink
@@ -515,7 +515,7 @@ export default function DashboardApp({ route, navigate, theme, setTheme, user, a
         })}
         <button
           type="button"
-          className={`dash-tab${menuOpen || !['dashboard', 'protection', 'latest', 'agent'].includes(sectionId) ? ' dash-tab-active' : ''}`}
+          className={`dash-tab${menuOpen || !['agent', 'dashboard', 'protection', 'latest'].includes(sectionId) ? ' dash-tab-active' : ''}`}
           aria-label="Open all sections"
           aria-expanded={menuOpen}
           onClick={() => setMenuOpen(true)}

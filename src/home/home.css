@@ -548,3 +548,19 @@
   .reveal-card:not(.hero-preview) { padding: 23px; border-radius: 22px; }
   .feature-card, .strength-card, .language-card, .step-card, .preview-card, .update-card { min-height: 0; }
 }
+
+/* Template adaptation: Axel AI Landing Page (MIT, Muhammad Tanveer Abbas)
+   https://github.com/MuhammadTanveerAbbas/Axel-AI-Landing-Page
+   Borrowed: warm editorial paper, near-black ink, mono annotations,
+   pill buttons, framed product plates, tinted demo panels. */
+:root{--tpl-paper:#eeece5;--tpl-panel:#f8f7f2;--tpl-ink:#0b0b0b;--tpl-line:#dad7cd;--tpl-mint:#dce5d8;--tpl-sand:#eae3cf}
+html[data-theme="dark"]{--tpl-paper:#000;--tpl-panel:#121211;--tpl-ink:#f8f7f2;--tpl-line:#2b2b28}
+.hero-home h1,.home-section-head h2{letter-spacing:-.04em;line-height:.95;font-weight:500}
+.eyebrow,.section-eyebrow,.chip,.language-ext{font-family:ui-monospace,Menlo,monospace!important;text-transform:uppercase;letter-spacing:.04em;font-size:12px}
+.card,.feature-card,.step-card,.language-card,.faq-card,.update-card,.strength-card{border-radius:28px!important;border:1px solid var(--tpl-line)!important;box-shadow:0 40px 120px -60px rgb(0 0 0/.35)!important}
+.hero-preview{border-radius:28px!important;border:1.5px solid var(--tpl-ink)!important}
+.btn{border-radius:999px!important}
+.step-card:nth-child(1){background:var(--tpl-mint);color:#0b0b0b}
+.step-card:nth-child(3){background:var(--tpl-sand);color:#0b0b0b}
+html[data-theme="dark"] .step-card:nth-child(1),html[data-theme="dark"] .step-card:nth-child(3){color:#0b0b0b}
+.final-cta{border-radius:28px}

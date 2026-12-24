@@ -60,8 +60,8 @@ function useRoute() {
 
 function SiteFooter({ navigate }) {
   const columns = [
-    { title: 'Product', links: [['Features', '#features'], ['Protection', '#protection'], ['Languages', '#languages'], ['Updates', '#updates']] },
-    { title: 'Dashboard', links: [['Overview', '/dashboard'], ['Protect a file', '/dashboard/protection'], ['Latest files', '/dashboard/latest'], ['Agent', '/dashboard/agent']] },
+    { title: 'Product', links: [['Zeno Agent', '#agent'], ['Features', '#features'], ['Languages', '#languages'], ['Protection tools', '#protection']] },
+    { title: 'Dashboard', links: [['Zeno', '/dashboard/agent'], ['Overview', '/dashboard'], ['Protection tool', '/dashboard/protection'], ['Latest files', '/dashboard/latest']] },
     { title: 'Resources', links: [['Docs', '/dashboard/docs'], ['FAQ', '#faq'], ['About Us', '/dashboard/about'], ['Support', '/dashboard/support']] },
     { title: 'Zeox', links: content.footerLinks.map((link) => [link, `https://${link}`]) },
   ];
@@ -70,7 +70,7 @@ function SiteFooter({ navigate }) {
       <div className="footer-grid">
         <div className="footer-brand">
           <Brand navigate={navigate} />
-          <p>Obfuscator Files for Luau, Lua and LuaJIT — VM virtualization, Anti-Tamper and an in-site Agent.</p>
+          <p>Zeno is the Zeox AI Agent specialized in Luau, Lua, FiveM and LuaJIT, with built-in protection tools.</p>
           <span className="powered-badge">
             <DiscordIcon className="discord-icon" />
             {content.poweredByLabel}
@@ -90,8 +90,8 @@ function SiteFooter({ navigate }) {
         ))}
       </div>
       <div className="footer-bottom">
-        <span>© {new Date().getFullYear()} Zeox — Obfuscator Files.</span>
-        <span>Luau · Lua · LuaJIT · LuaJIT</span>
+        <span>© {new Date().getFullYear()} Zeox — Zeno AI Agent.</span>
+        <span>Luau · Lua · FiveM · LuaJIT</span>
       </div>
     </footer>
   );
@@ -103,10 +103,10 @@ function HomePage({ theme, toggleTheme, navigate, user }) {
       <header className="nav nav-home">
         <Brand navigate={navigate} />
         <nav className="nav-links" aria-label="Primary">
+          <a href="#agent">Zeno</a>
           <a href="#features">Features</a>
-          <a href="#protection">Protection</a>
           <a href="#languages">Languages</a>
-          <a href="#agent">Agent</a>
+          <a href="#protection">Protection</a>
           <a href="#updates">Updates</a>
           <a href="#faq">FAQ</a>
         </nav>
@@ -127,7 +127,7 @@ function HomePage({ theme, toggleTheme, navigate, user }) {
       </header>
 
       <div className="hero hero-home">
-        <span className="hero-eyebrow"><span className="hero-dot" /> Luau, Lua &amp; LuaJIT protection</span>
+        <span className="hero-eyebrow"><span className="hero-dot" /> AI Agent for Luau · Lua · FiveM · LuaJIT</span>
         <h1 className="headline">
           <span className="headline-muted">{content.headlineMuted}</span>
           <span className="headline-strong">{content.headlineStrong}</span>
@@ -135,23 +135,23 @@ function HomePage({ theme, toggleTheme, navigate, user }) {
         <p className="subtext">{content.subtext}</p>
         <div className="hero-actions">
           <InternalLink
-            to={user ? '/dashboard' : '/login'}
+            to={user ? '/dashboard/agent' : '/login'}
             navigate={navigate}
             className="btn btn-dark btn-cta"
           >
             {content.ctaLabel}
           </InternalLink>
           <a className="btn btn-light btn-cta hero-secondary" href="#protection">
-            See how protection works
+            See protection tools
           </a>
         </div>
         <p className="cta-hint" aria-live="polite">
-          {user ? 'Your dashboard is ready.' : 'Sign in with Discord or email to open your dashboard.'}
+          {user ? 'Zeno is ready in your dashboard.' : 'Sign in with Discord or email to start with Zeno.'}
         </p>
         <ul className="hero-trust" aria-label="Zeox highlights">
-          <li><strong>VM</strong><span>Virtualization</span></li>
-          <li><strong>Anti-Tamper</strong><span>Integrity canaries</span></li>
-          <li><strong>Agent</strong><span>Edits &amp; protects</span></li>
+          <li><strong>Zeno</strong><span>Writes &amp; edits code</span></li>
+          <li><strong>4 languages</strong><span>Luau · Lua · FiveM · LuaJIT</span></li>
+          <li><strong>Protection</strong><span>VM + Anti-Tamper tools</span></li>
           <li><strong>API</strong><span>api.zeox.xyz</span></li>
         </ul>
         <a className="scroll-hint" href="#features" aria-label="Scroll to features">
@@ -306,17 +306,17 @@ function LoginPage({ theme, toggleTheme, navigate }) {
         </h1>
         <p className="subtext subtext-auth">
           {isSignup
-            ? 'Create an account to open your obfuscator dashboard.'
-            : 'Sign in to open your obfuscator dashboard.'}
+            ? 'Create an account to start building with Zeno.'
+            : 'Sign in to continue with Zeno.'}
         </p>
 
         <div className="auth-layout">
         <aside className="auth-benefits" aria-label="What you get with Zeox">
-          <h2>One dashboard for every protected file.</h2>
+          <h2>One Agent for every Lua script.</h2>
           <ul>
-            <li><strong>Protect Luau, Lua &amp; LuaJIT</strong><span>VM virtualization, Anti-Tamper and string encryption with Maximum, Normal or Minimum strength.</span></li>
+            <li><strong>Build with Zeno</strong><span>Write, edit and explain Luau, Lua, FiveM and LuaJIT code, attach files and get files back.</span></li>
+            <li><strong>Protection tools built in</strong><span>VM virtualization, Anti-Tamper and string encryption when your script is ready to ship.</span></li>
             <li><strong>Track every build</strong><span>Latest files, activity, plan usage and language mix — saved to your account.</span></li>
-            <li><strong>Ask the Agent</strong><span>Edit a script, explain protection, or protect a file without leaving Zeox.</span></li>
           </ul>
           <span className="powered-badge"><DiscordIcon className="discord-icon" /> Powered by Discord</span>
         </aside>
@@ -480,7 +480,7 @@ function NotFoundPage({ theme, toggleTheme, navigate }) {
 }
 
 const PAGE_TITLES = {
-  '/': 'Zeox — Obfuscator Files',
+  '/': 'Zeox — Zeno AI Agent for Luau, Lua, FiveM & LuaJIT',
   '/login': 'Login — Zeox',
   ...SECTION_TITLES,
 };
@@ -527,7 +527,7 @@ export default function App() {
   }, [applyTheme]);
 
   useEffect(() => {
-    document.title = PAGE_TITLES[route] || 'Zeox — Obfuscator Files';
+    document.title = PAGE_TITLES[route] || 'Zeox — Zeno AI Agent';
   }, [route]);
 
   useEffect(() => {

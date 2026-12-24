@@ -114,6 +114,10 @@ function ZIcon({ name, className = 'zeno-icon' }) {
     alert: <path d="M12 4L2.8 20h18.4L12 4Zm0 6v4.5m0 2.8v.2" />,
     braces: <path d="M8 4c-2 0-2.5 1.2-2.5 3v3c0 1-.5 2-2 2 1.5 0 2 1 2 2v3c0 1.8.5 3 2.5 3M16 4c2 0 2.5 1.2 2.5 3v3c0 1 .5 2 2 2-1.5 0-2 1-2 2v3c0 1.8-.5 3-2.5 3" />,
     image: <path d="M4 5h16v14H4V5Zm3 11l4.5-5 3 3.5L17 12l3 4M9 9.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Z" />,
+    folder: <path d="M3.5 7a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2V7Z" />,
+    panel: <path d="M4 5h16v14H4V5Zm10 0v14" />,
+    layers: <path d="M12 3.5l9 4.5-9 4.5-9-4.5 9-4.5Zm-9 9l9 4.5 9-4.5M3 16.5l9 4.5 9-4.5" />,
+    zap: <path d="M13 2.5L4.5 13.5H11L9.8 21.5 18.5 10H12l1-7.5Z" />,
     paperclip: <path d="M19 12.5l-7.8 7.8a5 5 0 0 1-7-7L12 5.5a3.3 3.3 0 0 1 4.7 4.7l-7.8 7.8a1.7 1.7 0 0 1-2.4-2.4l7-7" />,
   };
   return (
@@ -477,7 +481,7 @@ function VariablesBoxView({ variables }) {
   );
 }
 
-function AttachmentView({ attachment }) {
+function AttachmentView({ attachment, onOpen }) {
   if (!attachment) return null;
   if (attachment.kind === 'image' && attachment.dataUrl) {
     return (
@@ -492,12 +496,17 @@ function AttachmentView({ attachment }) {
       <ZIcon name={attachment.kind === 'image' ? 'image' : 'file'} className="zeno-icon zeno-icon-sm" />
       <span className="zeno-attachment-name">{attachment.name}</span>
       <small>{formatBytes(attachment.size)}{attachment.type ? ` · ${attachment.type.split('/').pop()}` : ''}</small>
+      {onOpen && attachment.content ? (
+        <button type="button" className="zeno-open-editor" onClick={() => onOpen(attachment)}>
+          Open in editor
+        </button>
+      ) : null}
     </span>
   );
 }
 
 /* نتيجة تعديل ملف: diff + النسخة المعدلة مع نسخ/تنزيل */
-function EditResult({ edit }) {
+function EditResult({ edit, onAccept, onReject, onOpen }) {
   const [copied, setCopied] = useState(false);
   if (!edit) return null;
   const download = () => {
@@ -538,6 +547,19 @@ function EditResult({ edit }) {
           </button>
         </span>
       </p>
+      {edit.status === 'pending' ? (
+        <span className="zeno-diff-actions">
+          <button type="button" className="zeno-diff-accept" onClick={() => onAccept?.(edit)}>
+            <ZIcon name="check" className="zeno-icon zeno-icon-sm" /> Accept
+          </button>
+          <button type="button" onClick={() => onReject?.(edit)}>
+            <ZIcon name="x" className="zeno-icon zeno-icon-sm" /> Reject
+          </button>
+          {onOpen ? <button type="button" onClick={() => onOpen(edit)}>Open in editor</button> : null}
+        </span>
+      ) : edit.status ? (
+        <span className="zeno-diff-status">{edit.status === 'accepted' ? 'Accepted into workspace' : 'Rejected — file unchanged'}</span>
+      ) : null}
       {edit.diff ? <pre className="zeno-diff">{edit.diff}</pre> : null}
       {edit.content ? (
         <CodeBlock code={edit.content} lang={languageOf(edit.name)} />
@@ -547,7 +569,7 @@ function EditResult({ edit }) {
 }
 
 /* ملفات أنشأها Zeno وأرفقها في رده: تنزيل حقيقي + نسخ + معاينة */
-function GeneratedFile({ file }) {
+function GeneratedFile({ file, onOpen }) {
   const [copied, setCopied] = useState(false);
   const [preview, setPreview] = useState(false);
   if (!file?.content) return null;
@@ -574,6 +596,11 @@ function GeneratedFile({ file }) {
         </small>
       </span>
       <span className="zeno-generated-file-actions">
+        {onOpen ? (
+          <button type="button" onClick={() => onOpen(file)}>
+            <ZIcon name="code" className="zeno-icon zeno-icon-sm" /> Editor
+          </button>
+        ) : null}
         <button type="button" onClick={() => setPreview((v) => !v)} aria-expanded={preview}>
           <ZIcon name="eye" className="zeno-icon zeno-icon-sm" />
           {preview ? 'Hide' : 'Preview'}
@@ -607,14 +634,169 @@ function GeneratedFile({ file }) {
   );
 }
 
-function GeneratedFiles({ files }) {
+function GeneratedFiles({ files, onOpen }) {
   if (!files?.length) return null;
   return (
     <div className="zeno-generated-files" aria-label="Files attached by Zeno">
       {files.map((file, index) => (
-        <GeneratedFile key={`${file.name}-${index}`} file={file} />
+        <GeneratedFile key={`${file.name}-${index}`} file={file} onOpen={onOpen} />
       ))}
     </div>
+  );
+}
+
+
+/* ---------- مساحة العمل: ملفات + محرر كود بروح OpenHands ---------- */
+const LANGUAGES = [
+  { id: 'luau', label: 'Luau', ext: 'luau' },
+  { id: 'lua', label: 'Lua', ext: 'lua' },
+  { id: 'fivem', label: 'FiveM', ext: 'lua' },
+  { id: 'luajit', label: 'LuaJIT', ext: 'lua' },
+];
+
+const TEMPLATES = [
+  {
+    id: 'luau-system', language: 'luau', name: 'main.luau', label: 'Luau system',
+    prompt: 'Build a Luau system in the open file and explain it briefly.',
+    content: '-- Luau system\nlocal Players = game:GetService("Players")\n\nlocal function onPlayerAdded(player)\n\tprint("Welcome", player.Name)\nend\n\nPlayers.PlayerAdded:Connect(onPlayerAdded)\n',
+  },
+  {
+    id: 'fivem-resource', language: 'fivem', name: 'client.lua', label: 'FiveM resource',
+    prompt: 'Create a FiveM resource with client and server files in this workspace.',
+    content: '-- FiveM client\nRegisterNetEvent("zeox:notify", function(message)\n\tprint(message)\nend)\n\nCreateThread(function()\n\twhile true do\n\t\tWait(1000)\n\tend\nend)\n',
+  },
+  {
+    id: 'luajit-fix', language: 'luajit', name: 'main.lua', label: 'LuaJIT script',
+    prompt: 'Fix and optimize the open LuaJIT file, then show the diff.',
+    content: '-- LuaJIT\nlocal bit = require("bit")\n\nlocal function flags(value)\n\treturn bit.band(value, 0xff)\nend\n\nprint(flags(511))\n',
+  },
+  {
+    id: 'lua-protect', language: 'lua', name: 'script.lua', label: 'Lua script',
+    prompt: 'Improve the open Lua file and prepare it for Maximum protection.',
+    content: '-- Lua script\nlocal M = {}\n\nfunction M.start()\n\tprint("Zeox")\nend\n\nreturn M\n',
+  },
+];
+
+function workspaceFile(name, content = '', language = 'luau') {
+  return { id: uid(), name, content, language, updatedAt: Date.now() };
+}
+
+function highlightCode(code) {
+  const pattern = /(--\[\[[\s\S]*?\]\]|--[^\n]*)|("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`)|\b(local|function|end|if|then|else|elseif|for|while|do|return|break|repeat|until|in|and|or|not|nil|true|false|continue|export|type)\b|\b(\d+(?:\.\d+)?)\b|\b(game|workspace|script|print|warn|require|pairs|ipairs|tostring|tonumber|Instance|Vector3|CFrame|Color3|UDim2|Enum|task|math|string|table|bit32|buffer|coroutine|pcall|xpcall|typeof|select|unpack|setmetatable|getmetatable)\b/g;
+  const out = [];
+  let last = 0;
+  let match;
+  let key = 0;
+  while ((match = pattern.exec(code)) !== null) {
+    if (match.index > last) out.push(code.slice(last, match.index));
+    const cls = match[1] ? 'tok-comment' : match[2] ? 'tok-string' : match[3] ? 'tok-keyword' : match[4] ? 'tok-number' : 'tok-builtin';
+    out.push(<span key={key++} className={cls}>{match[0]}</span>);
+    last = match.index + match[0].length;
+    if (match[0].length === 0) pattern.lastIndex += 1;
+  }
+  if (last < code.length) out.push(code.slice(last));
+  return out;
+}
+
+function CodeEditor({ files, activeFile, language, pendingEdit, onSelect, onChange, onRename, onNew, onCloseFile, onClosePanel, onLanguage, onAccept, onReject }) {
+  const [copied, setCopied] = useState(false);
+  const areaRef = useRef(null);
+  const preRef = useRef(null);
+  const gutterRef = useRef(null);
+  const content = activeFile?.content || '';
+  const lines = Math.max(1, content.split('\n').length);
+  const sync = () => {
+    const area = areaRef.current;
+    if (!area) return;
+    if (preRef.current) { preRef.current.scrollTop = area.scrollTop; preRef.current.scrollLeft = area.scrollLeft; }
+    if (gutterRef.current) gutterRef.current.scrollTop = area.scrollTop;
+  };
+  const download = () => {
+    if (!activeFile) return;
+    const url = URL.createObjectURL(new Blob([content], { type: 'text/plain' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = activeFile.name || 'main.luau';
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+  return (
+    <aside className="zeno-editor" aria-label="Code editor">
+      <div className="zeno-editor-head">
+        <span className="zeno-editor-title"><ZIcon name="code" className="zeno-icon zeno-icon-sm" /> Editor</span>
+        <label className="zeno-editor-lang">
+          <span className="visually-hidden">Language</span>
+          <select value={language} onChange={(e) => onLanguage(e.target.value)} aria-label="Workspace language">
+            {LANGUAGES.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
+          </select>
+        </label>
+        <button type="button" aria-label="New file" title="New file" onClick={onNew}><ZIcon name="plus" className="zeno-icon zeno-icon-sm" /></button>
+        <button type="button" aria-label="Copy file" title="Copy file" disabled={!activeFile} onClick={async () => {
+          try { await navigator.clipboard.writeText(content); setCopied(true); window.setTimeout(() => setCopied(false), 1400); } catch { /* ignore */ }
+        }}><ZIcon name={copied ? 'check' : 'copy'} className="zeno-icon zeno-icon-sm" /></button>
+        <button type="button" aria-label="Download file" title="Download file" disabled={!activeFile} onClick={download}><ZIcon name="download" className="zeno-icon zeno-icon-sm" /></button>
+        <button type="button" aria-label="Close editor" title="Close editor" onClick={onClosePanel}><ZIcon name="x" className="zeno-icon zeno-icon-sm" /></button>
+      </div>
+      <div className="zeno-editor-tabs" role="tablist" aria-label="Open files">
+        {files.map((file) => (
+          <span key={file.id} className={`zeno-editor-tab${file.id === activeFile?.id ? ' zeno-editor-tab-active' : ''}`}>
+            <button type="button" role="tab" aria-selected={file.id === activeFile?.id} onClick={() => onSelect(file.id)}>
+              <ZIcon name="file" className="zeno-icon zeno-icon-xs" />{file.name}
+            </button>
+            <button type="button" aria-label={`Close ${file.name}`} onClick={() => onCloseFile(file.id)}><ZIcon name="x" className="zeno-icon zeno-icon-xs" /></button>
+          </span>
+        ))}
+        <button type="button" className="zeno-editor-tab-new" onClick={onNew} aria-label="Create a new file"><ZIcon name="plus" className="zeno-icon zeno-icon-xs" /></button>
+      </div>
+      {activeFile ? (
+        <>
+          <div className="zeno-editor-filebar">
+            <input value={activeFile.name} aria-label="File name" onChange={(e) => onRename(e.target.value)} />
+            <small>{formatBytes(new Blob([content]).size)} · {lines} lines · saved locally</small>
+          </div>
+          {pendingEdit ? (
+            <div className="zeno-editor-diffbar" role="status">
+              <span>Zeno edited <code>{pendingEdit.name}</code> — review the diff in chat.</span>
+              <button type="button" className="zeno-diff-accept" onClick={() => onAccept(pendingEdit)}>Accept</button>
+              <button type="button" onClick={() => onReject(pendingEdit)}>Reject</button>
+            </div>
+          ) : null}
+          <div className="zeno-editor-body">
+            <div className="zeno-editor-gutter" ref={gutterRef} aria-hidden="true">
+              {Array.from({ length: lines }, (_, i) => <span key={i}>{i + 1}</span>)}
+            </div>
+            <div className="zeno-editor-codewrap">
+              <pre ref={preRef} className="zeno-editor-highlight" aria-hidden="true"><code>{highlightCode(content)}{'\n'}</code></pre>
+              <textarea
+                ref={areaRef}
+                className="zeno-editor-textarea"
+                value={content}
+                spellCheck={false}
+                aria-label={`Edit ${activeFile.name}`}
+                placeholder="Write Luau, Lua, FiveM or LuaJIT code..."
+                onScroll={sync}
+                onChange={(e) => onChange(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Tab') {
+                    e.preventDefault();
+                    const area = e.currentTarget;
+                    const next = `${content.slice(0, area.selectionStart)}\t${content.slice(area.selectionEnd)}`;
+                    onChange(next);
+                    window.requestAnimationFrame(() => { area.selectionStart = area.selectionEnd = area.selectionStart + 1; });
+                  }
+                }}
+              />
+            </div>
+          </div>
+        </>
+      ) : (
+        <div className="zeno-editor-empty">
+          <ZIcon name="folder" className="zeno-icon" />
+          <p>No file open. Create one, attach a file, or ask Zeno to create it.</p>
+          <button type="button" onClick={onNew}>New file</button>
+        </div>
+      )}
+    </aside>
   );
 }
 
@@ -640,6 +822,10 @@ function blankConversation() {
     modeId: 'deep',
     styleId: 'normal',
     variables: [],
+    files: [],
+    activeFileId: null,
+    languageId: 'luau',
+    editorOpen: false,
   };
 }
 
@@ -731,6 +917,15 @@ export function AgentSection() {
   const mode = MODES.find((m) => m.id === modeId);
   const style = STYLES.find((s) => s.id === styleId);
   const variables = Array.isArray(active.variables) ? active.variables : [];
+  const workspaceFiles = Array.isArray(active.files) ? active.files : [];
+  const activeFile =
+    workspaceFiles.find((f) => f.id === active.activeFileId) || workspaceFiles[0] || null;
+  const languageId = LANGUAGES.some((l) => l.id === active.languageId)
+    ? active.languageId
+    : 'luau';
+  const editorOpen = Boolean(active.editorOpen);
+  const pendingEdit =
+    [...messages].reverse().find((m) => m.edit?.status === 'pending')?.edit || null;
   const busy = thinking || streaming;
   const thinkingHere = thinking && busyChatId === active.id;
 
@@ -772,6 +967,89 @@ export function AgentSection() {
     patchConversation(id, (c) => ({
       messages: typeof updater === 'function' ? updater(c.messages) : updater,
     }));
+  };
+
+
+  const upsertWorkspaceFile = (chatId, incoming, { open = true } = {}) => {
+    if (!incoming?.name) return null;
+    let fileId = incoming.id || null;
+    patchConversation(chatId, (c) => {
+      const files = Array.isArray(c.files) ? [...c.files] : [];
+      const index = files.findIndex(
+        (f) => (incoming.id && f.id === incoming.id) || f.name === incoming.name,
+      );
+      const file = {
+        id: index >= 0 ? files[index].id : incoming.id || uid(),
+        name: incoming.name,
+        content: incoming.content || '',
+        language: incoming.language || c.languageId || 'luau',
+        updatedAt: Date.now(),
+      };
+      fileId = file.id;
+      if (index >= 0) files[index] = file;
+      else files.push(file);
+      return {
+        files,
+        activeFileId: open ? file.id : c.activeFileId,
+        editorOpen: open ? true : c.editorOpen,
+        languageId: file.language || c.languageId,
+      };
+    });
+    return fileId;
+  };
+
+  const openInEditor = (file) => {
+    if (!file) return;
+    upsertWorkspaceFile(active.id, {
+      name: file.name || 'main.luau',
+      content: file.content || '',
+      language: file.language || languageOf(file.name, languageId),
+    });
+  };
+
+  const newWorkspaceFile = (template = null) => {
+    const lang = template?.language || languageId;
+    const ext = LANGUAGES.find((l) => l.id === lang)?.ext || 'luau';
+    let name = template?.name || `main.${ext}`;
+    if (workspaceFiles.some((f) => f.name === name) && !template) {
+      let n = 2;
+      while (workspaceFiles.some((f) => f.name === `main-${n}.${ext}`)) n += 1;
+      name = `main-${n}.${ext}`;
+    }
+    const existing = template && workspaceFiles.find((f) => f.name === name);
+    if (existing) {
+      patchConversation(active.id, { activeFileId: existing.id, editorOpen: true, languageId: lang });
+    } else {
+      upsertWorkspaceFile(active.id, {
+        name,
+        content: template?.content || `-- ${name}\n`,
+        language: lang,
+      });
+    }
+    if (template?.prompt) setInput(template.prompt);
+  };
+
+  const decideEdit = (edit, accepted) => {
+    if (!edit) return;
+    if (accepted && edit.content != null) {
+      upsertWorkspaceFile(active.id, {
+        name: edit.name,
+        content: edit.content,
+        language: languageOf(edit.name, languageId),
+      });
+    }
+    setChatMessages(active.id, (current) =>
+      current.map((m) =>
+        m.edit && m.edit.name === edit.name && m.edit.status === 'pending'
+          ? { ...m, edit: { ...m.edit, status: accepted ? 'accepted' : 'rejected' } }
+          : m,
+      ),
+    );
+    setNotice(
+      accepted
+        ? `${edit.name} updated in the editor.`
+        : `${edit.name} left unchanged.`,
+    );
   };
 
   const matrixRows = useMemo(
@@ -884,7 +1162,7 @@ export function AgentSection() {
     if (accepted.length) setAttachments((current) => [...current, ...accepted]);
   };
 
-  const runReply = async (chatId, prompt, sentAttachments, historyMessages = [], sentVariables = []) => {
+  const runReply = async (chatId, prompt, sentAttachments, historyMessages = [], sentVariables = [], workspaceSnapshot = null) => {
     const apiMode = modeId === 'deep' ? 'deepthink' : modeId;
     const replyId = uid();
     const controller = new AbortController();
@@ -972,6 +1250,25 @@ export function AgentSection() {
         role: m.role === 'user' ? 'user' : 'assistant',
         content: m.text,
       }));
+
+    const snapshotFiles = workspaceSnapshot?.files || [];
+    const snapshotActive =
+      snapshotFiles.find((f) => f.id === workspaceSnapshot?.activeFileId) ||
+      snapshotFiles[0] ||
+      null;
+    if (snapshotFiles.length) {
+      contextParts.push(
+        `Workspace files: ${snapshotFiles.map((f) => f.name).join(', ')}. `
+          + `Active language: ${workspaceSnapshot?.languageId || 'luau'}. `
+          + 'You can edit the open file and create new files in this workspace.',
+      );
+      if (snapshotActive?.content) {
+        contextParts.push(
+          `Open file ${snapshotActive.name} content:
+${snapshotActive.content.slice(0, 60000)}`,
+        );
+      }
+    }
 
     try {
       /* 1) التفكير والخطة — دائمًا أولًا */
@@ -1151,9 +1448,14 @@ ${sentVariables
 
       /* 5) تعديل كود: diff + نسخة معدلة */
       const inlineCode = codeBlockOf(prompt);
-      if (wantsEdit && (file || inlineCode)) {
-        const name = file?.name || `main.${inlineCode.language === 'lua' ? 'lua' : 'luau'}`;
-        const content = file?.content || inlineCode.code;
+      const editTarget =
+        file ||
+        (snapshotActive?.content
+          ? { name: snapshotActive.name, content: snapshotActive.content }
+          : null);
+      if (wantsEdit && (editTarget || inlineCode)) {
+        const name = editTarget?.name || `main.${inlineCode.language === 'lua' ? 'lua' : 'luau'}`;
+        const content = editTarget?.content || inlineCode.code;
         const edited = await runStep(
           'edit',
           name,
@@ -1171,10 +1473,10 @@ ${sentVariables
         if (!editedContent && !diff) {
           throw new Error('Zeno server returned an edit with no diff or content.');
         }
-        editResult = { name, content: editedContent, diff };
+        editResult = { name, content: editedContent, diff, before: content, status: 'pending' };
         publish({ edit: editResult });
         contextParts.push(
-          `Edited ${name}.${diff ? `\nDiff:\n${diff.slice(0, 4000)}` : ''}`,
+          `Proposed edit for ${name} is shown as a diff for the user to accept or reject.${diff ? `\nDiff:\n${diff.slice(0, 4000)}` : ''}`,
         );
         if (editedContent) file = { name, content: editedContent };
       }
@@ -1256,6 +1558,11 @@ ${sentVariables
           if (created.file?.content) {
             generatedFiles = [created.file];
             publish({ files: generatedFiles });
+            upsertWorkspaceFile(chatId, {
+              name: created.file.name,
+              content: created.file.content,
+              language: created.file.language || languageOf(created.file.name, languageId),
+            });
             contextParts.push(
               `You created and attached the downloadable file "${created.file.name}" to this reply. `
                 + 'Confirm briefly that it is attached above with a Download button; '
@@ -1364,6 +1671,11 @@ ${sentVariables
             language: ext,
           }];
           publish({ files: generatedFiles });
+          upsertWorkspaceFile(chatId, {
+            name: generatedFiles[0].name,
+            content: generatedFiles[0].content,
+            language: generatedFiles[0].language || languageId,
+          });
         }
       }
       publish({
@@ -1445,7 +1757,7 @@ ${sentVariables
     setInput('');
     setAttachments([]);
     setOpenMenu(null);
-    runReply(chatId, text || fallbackText, sentAttachments, historyMessages, sentVariables);
+    runReply(chatId, text || fallbackText, sentAttachments, historyMessages, sentVariables, { files: workspaceFiles, activeFileId: active.activeFileId, languageId });
   };
 
   const regenerate = (message) => {
@@ -1469,6 +1781,7 @@ ${sentVariables
       promptMsg.attachments || (promptMsg.attachment ? [promptMsg.attachment] : []),
       messages.slice(0, promptIndex),
       promptMsg.variables || variables,
+      { files: workspaceFiles, activeFileId: active.activeFileId, languageId },
     );
   };
 
@@ -1490,7 +1803,7 @@ ${sentVariables
       setNotice(`Out of credits for ${model.name}. Switch to Zen S or wait for a refill.`);
       return;
     }
-    runReply(active.id, text, message.attachments || (message.attachment ? [message.attachment] : []), messages.slice(0, index), message.variables || variables);
+    runReply(active.id, text, message.attachments || (message.attachment ? [message.attachment] : []), messages.slice(0, index), message.variables || variables, { files: workspaceFiles, activeFileId: active.activeFileId, languageId });
   };
 
   const rate = (message, value) => {
@@ -1524,6 +1837,7 @@ ${sentVariables
     fresh.modelId = modelId;
     fresh.modeId = modeId;
     fresh.styleId = styleId;
+    fresh.languageId = languageId;
     setConversations((current) => [fresh, ...current]);
     setActiveId(fresh.id);
     setInput('');
@@ -1624,7 +1938,7 @@ ${sentVariables
 
   return (
     <section
-      className={`zeno${dragging ? ' zeno-dragging' : ''}`}
+      className={`zeno zeno-workspace${editorOpen ? ' zeno-editor-open' : ''}${dragging ? ' zeno-dragging' : ''}`}
       aria-label="Zeno, the Zeox AI Agent"
       onDragOver={(event) => {
         event.preventDefault();
@@ -1646,12 +1960,84 @@ ${sentVariables
           <small>Scripts, text files and images — up to 8 files, 4 MB each</small>
         </div>
       ) : null}
+
+      <aside className="zeno-rail" aria-label="Workspace">
+        <button type="button" className="zeno-rail-new" onClick={newChat}>
+          <ZIcon name="edit" className="zeno-icon zeno-icon-sm" /> New chat
+        </button>
+        <p className="zeno-rail-label">Templates</p>
+        <div className="zeno-rail-templates">
+          {TEMPLATES.map((template) => (
+            <button key={template.id} type="button" onClick={() => newWorkspaceFile(template)}>
+              <ZIcon name="code" className="zeno-icon zeno-icon-sm" />
+              <span>{template.label}</span>
+              <small>{LANGUAGES.find((l) => l.id === template.language)?.label}</small>
+            </button>
+          ))}
+        </div>
+        <p className="zeno-rail-label">Files</p>
+        <div className="zeno-rail-files">
+          {workspaceFiles.length === 0 ? (
+            <p className="zeno-rail-empty">No files yet</p>
+          ) : workspaceFiles.map((file) => (
+            <button
+              key={file.id}
+              type="button"
+              className={file.id === activeFile?.id ? 'zeno-rail-active' : ''}
+              onClick={() => patchConversation(active.id, { activeFileId: file.id, editorOpen: true })}
+            >
+              <ZIcon name="file" className="zeno-icon zeno-icon-sm" />
+              <span>{file.name}</span>
+            </button>
+          ))}
+          <button type="button" className="zeno-rail-add" onClick={() => newWorkspaceFile()}>
+            <ZIcon name="plus" className="zeno-icon zeno-icon-sm" /> New file
+          </button>
+        </div>
+        <p className="zeno-rail-label">Chats</p>
+        <div className="zeno-rail-chats">
+          {visibleChats.slice(0, 12).map((chat) => (
+            <button
+              key={chat.id}
+              type="button"
+              className={chat.id === active.id ? 'zeno-rail-active' : ''}
+              onClick={() => openChat(chat.id)}
+            >
+              <span className="zeno-rail-dot" aria-hidden="true" />
+              <span className="zeno-rail-chat-text">
+                <strong>{chat.title}</strong>
+                <small>{formatChatDate(chat.updatedAt)}</small>
+              </span>
+            </button>
+          ))}
+        </div>
+      </aside>
+
       <header className="zeno-head">
         <div className="zeno-title">
           <strong>Zeno</strong>
         </div>
 
         <div className="zeno-head-actions">
+          <button
+            type="button"
+            className="zeno-history-btn zeno-editor-toggle"
+            aria-label="Toggle code editor"
+            aria-expanded={editorOpen}
+            onClick={() =>
+              patchConversation(active.id, (c) => ({
+                editorOpen: !c.editorOpen,
+                files: c.files?.length
+                  ? c.files
+                  : [workspaceFile(`main.${LANGUAGES.find((l) => l.id === languageId)?.ext || 'luau'}`, `-- ${LANGUAGES.find((l) => l.id === languageId)?.label || 'Luau'}
+`, languageId)],
+                activeFileId: c.activeFileId || c.files?.[0]?.id || null,
+              }))
+            }
+          >
+            <ZIcon name="panel" className="zeno-icon zeno-icon-sm" />
+            <span>Editor</span>
+          </button>
           <button
             type="button"
             className="zeno-history-btn"
@@ -1849,8 +2235,9 @@ ${sentVariables
               How can <span>Zeno</span> help?
             </h1>
             <p>
-              Edit scripts, explain protection in simple words, or protect a
-              file — without leaving Zeox.
+              Your AI Agent specialized in Luau, Lua, FiveM and LuaJIT.
+              Build systems, edit attached files, fix errors, create
+              downloadable files — then protect them without leaving Zeox.
             </p>
             <div className="zeno-suggestions">
               {AGENT_SUGGESTIONS.map((suggestion, index) => (
@@ -1861,7 +2248,7 @@ ${sentVariables
                   onClick={() => send(suggestion)}
                 >
                   <ZIcon
-                    name={['shield', 'book', 'code', 'spark'][index % 4]}
+                    name={['code', 'layers', 'zap', 'shield'][index % 4]}
                     className="zeno-icon"
                   />
                   <span>{suggestion}</span>
@@ -1903,7 +2290,7 @@ ${sentVariables
                       <div className="zeno-user-bubble">
                         {(message.attachments || (message.attachment ? [message.attachment] : [])).map(
                           (att) => (
-                            <AttachmentView key={att.id || att.name} attachment={att} />
+                            <AttachmentView key={att.id || att.name} attachment={att} onOpen={openInEditor} />
                           ),
                         )}
                         <VariablesBoxView variables={message.variables} />
@@ -1945,8 +2332,8 @@ ${sentVariables
                     {message.model ? <small>{message.model}</small> : null}
                   </div>
                   <StepList steps={stepsOf(message)} />
-                  <EditResult edit={message.edit} />
-                  <GeneratedFiles files={message.files} />
+                  <EditResult edit={message.edit} onAccept={(edit) => decideEdit(edit, true)} onReject={(edit) => decideEdit(edit, false)} onOpen={openInEditor} />
+                  <GeneratedFiles files={message.files} onOpen={openInEditor} />
                   {message.error ? (
                     <div className="zeno-error" role="alert">
                       <ZIcon name="alert" className="zeno-icon zeno-icon-sm" />
@@ -2067,6 +2454,11 @@ ${sentVariables
                   <span className="zeno-attachment-name">{att.name}</span>
                   <small>{formatBytes(att.size)} · {(att.type || 'file').split('/').pop()}</small>
                 </span>
+                {att.content ? (
+                  <button type="button" className="zeno-open-editor" onClick={() => openInEditor(att)}>
+                    Editor
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   aria-label={`Remove ${att.name}`}
@@ -2311,6 +2703,54 @@ ${sentVariables
           Zeno runs on {ZENO_API_HOST} — check important code before you ship it.
         </p>
       </div>
+
+      {editorOpen ? (
+        <CodeEditor
+          files={workspaceFiles}
+          activeFile={activeFile}
+          language={languageId}
+          pendingEdit={pendingEdit}
+          onSelect={(id) => patchConversation(active.id, { activeFileId: id })}
+          onChange={(content) =>
+            activeFile &&
+            patchConversation(active.id, (c) => ({
+              files: (c.files || []).map((f) =>
+                f.id === activeFile.id ? { ...f, content, updatedAt: Date.now() } : f,
+              ),
+            }))
+          }
+          onRename={(name) =>
+            activeFile &&
+            patchConversation(active.id, (c) => ({
+              files: (c.files || []).map((f) =>
+                f.id === activeFile.id ? { ...f, name } : f,
+              ),
+            }))
+          }
+          onNew={() => newWorkspaceFile()}
+          onCloseFile={(id) =>
+            patchConversation(active.id, (c) => {
+              const files = (c.files || []).filter((f) => f.id !== id);
+              return {
+                files,
+                activeFileId:
+                  c.activeFileId === id ? files[0]?.id || null : c.activeFileId,
+              };
+            })
+          }
+          onClosePanel={() => patchConversation(active.id, { editorOpen: false })}
+          onLanguage={(next) =>
+            patchConversation(active.id, (c) => ({
+              languageId: next,
+              files: (c.files || []).map((f) =>
+                f.id === activeFile?.id ? { ...f, language: next } : f,
+              ),
+            }))
+          }
+          onAccept={(edit) => decideEdit(edit, true)}
+          onReject={(edit) => decideEdit(edit, false)}
+        />
+      ) : null}
     </section>
   );
 }

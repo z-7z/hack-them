@@ -18,8 +18,13 @@ export function AboutSection({ ctx }) {
   const { navigate } = ctx;
   const pillars = [
     {
+      icon: 'agent',
+      title: 'Zeno — Lua AI Agent',
+      text: 'The main product: an AI Agent specialized in Luau, Lua, FiveM and LuaJIT that writes systems, edits attached files, explains errors and creates downloadable files.',
+    },
+    {
       icon: 'protection',
-      title: 'VM Virtualization',
+      title: 'Protection tools',
       text: 'Your code is compiled into a custom virtual machine with a unique opcode map per build, flattened control flow and constants folded into the VM key — there is no readable source left to steal.',
     },
     {
@@ -29,8 +34,8 @@ export function AboutSection({ ctx }) {
     },
     {
       icon: 'layers',
-      title: 'Luau, Lua & LuaJIT',
-      text: 'Luau, Lua and LuaJIT protected from one dashboard with the same strengths, options and history.',
+      title: 'Luau, Lua, FiveM & LuaJIT',
+      text: 'All four languages in one Agent workspace, with the same protection strengths, options and history.',
     },
   ];
   return (
@@ -38,7 +43,7 @@ export function AboutSection({ ctx }) {
       <SectionHead
         muted="About"
         strong="Zeox."
-        sub="Zeox Obfuscator Files protects your scripts so you can share them without giving away the source."
+        sub="Zeox is home to Zeno, the AI Agent specialized in Luau, Lua, FiveM and LuaJIT — with protection tools built in."
       />
       <div className="dash-grid-3">
         {pillars.map((pillar, index) => (
@@ -313,7 +318,7 @@ const PLANS = [
     name: 'Free',
     price: '$0',
     period: 'forever',
-    features: [`${PLAN.monthlyLimit} files / month`, `Up to ${PLAN.maxFileMb} MB per file`, 'Luau, Lua & LuaJIT protection', 'Maximum strength included', 'Anti-Tamper & VM options', 'Agent access', 'Community support'],
+    features: [`${PLAN.monthlyLimit} files / month`, `Up to ${PLAN.maxFileMb} MB per file`, 'Zeno Agent for Luau, Lua, FiveM & LuaJIT', 'Protection tool with Maximum strength', 'Anti-Tamper & VM options', 'Community support'],
     current: true,
   },
   {

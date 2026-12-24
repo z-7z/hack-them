@@ -1157,3 +1157,201 @@
   .zeno-generated-file { padding: 10px 12px; gap: 10px; }
   .zeno-generated-file-actions { margin-left: 0; }
 }
+
+/* ===== مساحة عمل Zeno بروح OpenHands: شريط + محادثة + محرر ===== */
+.zeno-workspace {
+  display: grid;
+  grid-template-columns: 216px minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+}
+.zeno-workspace.zeno-editor-open {
+  grid-template-columns: 216px minmax(0, 1fr) minmax(340px, 42%);
+}
+.zeno-rail { grid-column: 1; grid-row: 1 / -1; }
+.zeno-head { grid-column: 2; grid-row: 1; min-width: 0; }
+.zeno-notice { grid-column: 2; grid-row: 2; }
+.zeno-scroll { grid-column: 2; grid-row: 3; min-width: 0; }
+.zeno-composer-zone { grid-column: 2; grid-row: 4; min-width: 0; }
+.zeno-editor { grid-column: 3; grid-row: 1 / -1; }
+.zeno-thread, .zeno-empty { max-width: 860px; }
+.zeno-editor-open .zeno-thread, .zeno-editor-open .zeno-empty { max-width: 720px; }
+
+.zeno-rail {
+  display: flex; flex-direction: column; gap: 6px; min-height: 0; overflow-y: auto;
+  padding: 16px 12px; border-right: 1px solid var(--z-border);
+  background: var(--z-soft); scrollbar-width: thin;
+}
+.zeno-rail-new {
+  display: flex; align-items: center; gap: 8px; min-height: 42px; padding: 10px 13px;
+  border: 1px solid var(--z-border); border-radius: 13px; background: var(--z-panel);
+  color: var(--z-text); font: inherit; font-size: 14px; font-weight: 650; cursor: pointer;
+}
+.zeno-rail-new:hover { background: var(--z-soft-strong); }
+.zeno-rail-label {
+  margin: 14px 4px 4px; color: var(--z-muted); font-size: 11px; font-weight: 700;
+  letter-spacing: .08em; text-transform: uppercase;
+}
+.zeno-rail-templates, .zeno-rail-files, .zeno-rail-chats { display: flex; flex-direction: column; gap: 3px; }
+.zeno-rail-chats { min-height: 0; overflow-y: auto; }
+.zeno-rail-templates button, .zeno-rail-files button, .zeno-rail-chats button {
+  display: flex; align-items: center; gap: 9px; width: 100%; min-width: 0;
+  padding: 9px 10px; border: 0; border-radius: 11px; background: transparent;
+  color: var(--z-text); font: inherit; font-size: 13.5px; font-weight: 550;
+  text-align: left; cursor: pointer;
+}
+.zeno-rail-templates button:hover, .zeno-rail-files button:hover, .zeno-rail-chats button:hover { background: var(--z-hover); }
+.zeno-rail-templates span, .zeno-rail-files span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.zeno-rail-templates small { color: var(--z-muted); font-size: 11px; flex: none; }
+.zeno-rail-active { background: var(--z-active) !important; }
+.zeno-rail-empty { margin: 2px 4px; color: var(--z-muted); font-size: 13px; }
+.zeno-rail-add { color: var(--z-muted) !important; }
+.zeno-rail-dot { width: 7px; height: 7px; border-radius: 50%; background: #2f9e5f; flex: none; }
+.zeno-rail-chat-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
+.zeno-rail-chat-text strong { font-size: 13.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.zeno-rail-chat-text small { color: var(--z-muted); font-size: 11.5px; }
+
+.zeno-open-editor {
+  border: 1px solid var(--z-border); border-radius: 999px; background: var(--z-panel);
+  color: var(--z-text); font: inherit; font-size: 11.5px; font-weight: 650;
+  padding: 4px 9px; cursor: pointer; flex: none;
+}
+.zeno-open-editor:hover { background: var(--z-soft-strong); }
+.zeno-diff-actions { display: inline-flex; gap: 7px; flex-wrap: wrap; margin: 2px 0 10px; }
+.zeno-diff-actions button {
+  display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px;
+  border: 1px solid var(--z-border); border-radius: 999px; background: var(--z-soft);
+  color: var(--z-text); font: inherit; font-size: 13px; font-weight: 650; cursor: pointer;
+}
+.zeno-diff-actions .zeno-diff-accept, .zeno-editor-diffbar .zeno-diff-accept {
+  background: #1f7a45; border-color: transparent; color: #fff;
+}
+.zeno-diff-status { display: inline-block; margin: 2px 0 10px; color: var(--z-muted); font-size: 12.5px; font-weight: 600; }
+
+/* المحرر */
+.zeno-editor {
+  display: flex; flex-direction: column; min-height: 0; min-width: 0;
+  border-left: 1px solid var(--z-border); background: var(--z-panel); color: var(--z-text);
+}
+.zeno-editor-head {
+  display: flex; align-items: center; gap: 6px; padding: 12px 12px 10px;
+  border-bottom: 1px solid var(--z-border); flex-wrap: wrap;
+}
+.zeno-editor-title { display: inline-flex; align-items: center; gap: 7px; font-weight: 700; font-size: 14.5px; margin-right: auto; }
+.zeno-editor-head button {
+  display: grid; place-items: center; width: 32px; height: 32px; border: 0;
+  border-radius: 10px; background: transparent; color: var(--z-muted); cursor: pointer;
+}
+.zeno-editor-head button:hover:not(:disabled) { background: var(--z-hover); color: var(--z-text); }
+.zeno-editor-head button:disabled { opacity: .4; cursor: default; }
+.zeno-editor-lang select {
+  min-height: 32px; padding: 5px 9px; border: 1px solid var(--z-border); border-radius: 999px;
+  background: var(--z-soft); color: var(--z-text); font: inherit; font-size: 12.5px; font-weight: 650; cursor: pointer;
+}
+.zeno-editor-tabs {
+  display: flex; gap: 4px; padding: 8px 10px 0; overflow-x: auto; scrollbar-width: thin;
+  border-bottom: 1px solid var(--z-border);
+}
+.zeno-editor-tab {
+  display: inline-flex; align-items: center; flex: none; border: 1px solid var(--z-border);
+  border-bottom: 0; border-radius: 11px 11px 0 0; background: var(--z-soft);
+}
+.zeno-editor-tab-active { background: var(--z-code-bg); }
+.zeno-editor-tab button {
+  display: inline-flex; align-items: center; gap: 6px; padding: 8px 6px 8px 11px;
+  border: 0; background: transparent; color: var(--z-text); font: inherit;
+  font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap;
+}
+.zeno-editor-tab button:last-child { padding: 8px 8px 8px 2px; color: var(--z-muted); }
+.zeno-editor-tab-new {
+  flex: none; display: grid; place-items: center; width: 32px; border: 0;
+  background: transparent; color: var(--z-muted); cursor: pointer;
+}
+.zeno-editor-filebar {
+  display: flex; align-items: center; gap: 10px; padding: 9px 12px;
+  border-bottom: 1px solid var(--z-border); background: var(--z-code-bg);
+}
+.zeno-editor-filebar input {
+  min-width: 0; flex: 0 1 220px; padding: 6px 9px; border: 1px solid transparent;
+  border-radius: 9px; background: transparent; color: var(--z-text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; font-weight: 650;
+}
+.zeno-editor-filebar input:focus { border-color: var(--z-border); background: var(--z-panel); outline: 0; }
+.zeno-editor-filebar small { color: var(--z-muted); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.zeno-editor-diffbar {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 12px;
+  border-bottom: 1px solid var(--z-border); background: var(--z-notice-bg);
+  color: var(--z-notice-text); font-size: 13px;
+}
+.zeno-editor-diffbar span { flex: 1; min-width: 140px; }
+.zeno-editor-diffbar button {
+  padding: 7px 13px; border: 1px solid var(--z-border); border-radius: 999px;
+  background: var(--z-panel); color: var(--z-text); font: inherit; font-size: 12.5px; font-weight: 650; cursor: pointer;
+}
+.zeno-editor-body { flex: 1; min-height: 0; display: flex; background: var(--z-code-bg); }
+.zeno-editor-gutter {
+  flex: none; width: 46px; overflow: hidden; padding: 14px 10px 14px 0;
+  border-right: 1px solid var(--z-border); color: var(--z-muted); text-align: right;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12.5px; line-height: 1.65; user-select: none;
+}
+.zeno-editor-gutter span { display: block; }
+.zeno-editor-codewrap { position: relative; flex: 1; min-width: 0; min-height: 0; }
+.zeno-editor-highlight, .zeno-editor-textarea {
+  position: absolute; inset: 0; margin: 0; padding: 14px 16px; box-sizing: border-box;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px; line-height: 1.65; tab-size: 4; white-space: pre;
+}
+.zeno-editor-highlight { overflow: hidden; color: var(--z-code-text); pointer-events: none; }
+.zeno-editor-highlight code { font: inherit; }
+.zeno-editor-textarea {
+  width: 100%; height: 100%; border: 0; outline: 0; resize: none; overflow: auto;
+  background: transparent; color: transparent; caret-color: var(--z-text);
+}
+.zeno-editor-textarea::selection { background: rgba(91, 140, 255, .32); }
+.zeno-editor-textarea::placeholder { color: var(--z-placeholder); }
+.tok-keyword { color: #b04a8a; font-weight: 650; }
+.tok-string { color: #1f7a45; }
+.tok-comment { color: var(--z-muted); font-style: italic; }
+.tok-number { color: #b25e09; }
+.tok-builtin { color: #2f5fd0; }
+:root[data-theme='dark'] .tok-keyword { color: #ff8ac2; }
+:root[data-theme='dark'] .tok-string { color: #8fd6a4; }
+:root[data-theme='dark'] .tok-number { color: #ffc98a; }
+:root[data-theme='dark'] .tok-builtin { color: #8fb4ff; }
+.zeno-editor-empty {
+  flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 12px; padding: 28px; text-align: center; color: var(--z-muted); font-size: 14px; line-height: 1.6;
+}
+.zeno-editor-empty button {
+  padding: 9px 16px; border: 1px solid var(--z-border); border-radius: 999px;
+  background: var(--z-soft); color: var(--z-text); font: inherit; font-weight: 650; cursor: pointer;
+}
+
+@media (max-width: 1100px) {
+  .zeno-workspace { grid-template-columns: 188px minmax(0, 1fr); }
+  .zeno-workspace.zeno-editor-open { grid-template-columns: 188px minmax(0, 1fr) minmax(300px, 40%); }
+}
+@media (max-width: 900px) {
+  .zeno-workspace, .zeno-workspace.zeno-editor-open { grid-template-columns: minmax(0, 1fr); }
+  .zeno-rail { display: none; }
+  .zeno-head, .zeno-notice, .zeno-scroll, .zeno-composer-zone { grid-column: 1; }
+  .zeno-editor {
+    position: absolute; inset: 0; z-index: 80; grid-column: 1; grid-row: 1 / -1;
+    border-left: 0; animation: zenoHistoryIn .22s ease backwards;
+  }
+  .zeno-editor-toggle span { display: none; }
+}
+.zeno-editor-open .zeno-credits { display: none; }
+.zeno-editor-open .zeno-composer-row { flex-wrap: nowrap; gap: 6px; }
+.zeno-editor-open .zeno-composer-left, .zeno-editor-open .zeno-composer-right { flex-wrap: nowrap; gap: 6px; min-width: 0; }
+.zeno-editor-open .zeno-pill { padding-inline: 10px; font-size: 12.5px; min-width: 0; }
+.zeno-editor-open .zeno-pill > span { overflow: hidden; text-overflow: ellipsis; }
+.zeno-editor-open .zeno-voice span { display: none; }
+.zeno-editor-open .zeno-round { width: 36px; height: 36px; flex: none; }
+.zeno-editor-open .zeno-send { width: 38px; height: 38px; }
+@media (max-width: 900px) {
+  .zeno-editor { position: absolute; inset: 0; z-index: 90; }
+}
+.zeno-editor-open .zeno-composer-left { flex-wrap: wrap; flex: 1 1 auto; }
+.zeno-editor-open .zeno-composer-right { flex: none; align-self: flex-end; }
+.zeno-editor-open .zeno-menu-wrap { min-width: 0; }

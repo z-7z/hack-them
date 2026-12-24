@@ -5,10 +5,11 @@
 // باستعلامات حقيقية دون تغيير واجهات الأقسام.
 // ============================================================
 
-// اللغات المتاحة فعليًا في المحرك: Luau وLua وLuaJIT.
+// لغات Zeno وأدوات الحماية: Luau وLua وFiveM وLuaJIT.
 export const LANGUAGES = [
   { id: 'luau', label: 'Luau', ext: '.luau' },
   { id: 'lua', label: 'Lua', ext: '.lua' },
+  { id: 'fivem', label: 'FiveM', ext: '.lua' },
   { id: 'luajit', label: 'LuaJIT', ext: '.lua' },
 ];
 
@@ -92,6 +93,17 @@ export const dbToStrengthLabel = (strength) =>
 
 export const UPDATES = [
   {
+    version: 'v3.0.0',
+    date: '2026-12-24',
+    tag: 'Zeno',
+    title: 'Zeno becomes the product',
+    changes: [
+      'AI Agent specialized in Luau, Lua, FiveM and LuaJIT',
+      'Protection is now a built-in tool inside the Agent experience',
+      'Attach files, Variables Box and downloadable file replies',
+    ],
+  },
+  {
     version: 'v2.4.0',
     date: '2026-12-20',
     tag: 'Protection',
@@ -146,17 +158,17 @@ export const DOCS = [
   {
     id: 'getting-started',
     title: 'Getting started',
-    body: 'Create an account with Discord or email, open Protection, drop your .luau or .lua file, confirm the detected language, pick a strength and options, then press Protect. The build is queued, saved to your account, and appears in Latest with its status — queued, processing, protected or failed — ready to download through a private signed link.',
+    body: 'Create an account with Discord or email and open Zeno. Ask for a Luau, Lua, FiveM or LuaJIT script, attach existing files, use the Variables Box for exact values, and download files Zeno creates. When the script is ready, protect it with the built-in Protection tool and find the build in Latest.',
   },
   {
     id: 'uploading',
     title: 'Uploading a file',
-    body: 'Drag & drop or click to browse. Zeox reads the file name, size and extension and detects Luau (.luau), Lua (.lua) or LuaJIT (.lua) automatically; unsupported types are rejected with a clear message and LuaJIT is ready. Plan limits are checked before upload: Free allows 100 files a month up to 5 MB each, Pro 1,000 files up to 25 MB, Team 5,000 files up to 100 MB.',
+    body: 'Attach files to Zeno by picker, drag & drop or paste, or upload to the Protection tool. Luau (.luau), Lua, FiveM and LuaJIT (.lua) are supported; pick FiveM or LuaJIT explicitly when the extension alone cannot tell. Plan limits are checked before protection builds.',
   },
   {
     id: 'languages',
     title: 'Supported languages',
-    body: 'Luau (.luau) and Lua (.lua) are available now; LuaJIT is ready. Luau output runs in modern executors and Luau runtimes.'
+    body: 'Zeno specializes in Luau, Lua, FiveM (CitizenFX client/server resources) and LuaJIT. The same four languages are available in the built-in Protection tool.'
   },
   {
     id: 'strength',
@@ -166,7 +178,7 @@ export const DOCS = [
   {
     id: 'api',
     title: 'API',
-    body: 'The Zeox API lives at api.zeox.xyz. Create a key in API Keys (shown once, stored hashed), then POST your file with your chosen language and strength. Builds are queued with the same plan limits as the dashboard and appear in Latest. Full reference ships with the API launch.',
+    body: 'The Zeox API lives at api.zeox.xyz, including Zeno Agent endpoints under /agent/v1/ and protection endpoints for Luau, Lua, FiveM and LuaJIT. Create a key in API Keys (shown once, stored hashed) for your bot or pipeline.',
   },
   {
     id: 'faq',
@@ -176,10 +188,10 @@ export const DOCS = [
 ];
 
 export const AGENT_SUGGESTIONS = [
-  'Protect my file with Maximum strength',
-  'Explain Anti-Tamper in simple words',
-  'Edit my script and obfuscate it',
-  'Which language should I choose?',
+  'Build a Luau system and attach the files',
+  'Create a FiveM resource with client and server',
+  'Fix my LuaJIT script and explain the error',
+  'Protect my Lua file with Maximum strength',
 ];
 
 export const DEFAULT_SETTINGS = {

@@ -78,10 +78,10 @@ export function OverviewSection({ ctx }) {
       <SectionHead
         muted="Welcome back,"
         strong={`${displayName || settings.displayName || 'Zeox User'}.`}
-        sub="Your protection activity at a glance."
+        sub="Zeno and your Luau, Lua, FiveM and LuaJIT workspace at a glance."
       >
-        <InternalLink to="/dashboard/protection" navigate={navigate} className="btn btn-dark btn-small dash-cta">
-          <Icon name="zap" className="dash-icon dash-icon-sm" /> Protect a file
+        <InternalLink to="/dashboard/agent" navigate={navigate} className="btn btn-dark btn-small dash-cta">
+          <Icon name="agent" className="dash-icon dash-icon-sm" /> Ask Zeno
         </InternalLink>
       </SectionHead>
 
@@ -103,10 +103,10 @@ export function OverviewSection({ ctx }) {
 
       <div className="quick-actions">
         {[
-          ['/dashboard/protection', 'protection', 'Protect a file', 'Upload Luau or Lua and queue a build'],
+          ['/dashboard/agent', 'agent', 'Ask Zeno', 'Build Luau, Lua, FiveM or LuaJIT scripts'],
+          ['/dashboard/protection', 'protection', 'Protection tool', 'Protect a file in any of the four languages'],
           ['/dashboard/latest', 'latest', 'Latest files', 'Search, download or delete your builds'],
-          ['/dashboard/agent', 'agent', 'Ask the Agent', 'Edit a script or get strength advice'],
-          ['/dashboard/api-keys', 'key', 'API keys', 'Automate protection from your bot'],
+          ['/dashboard/api-keys', 'key', 'API keys', 'Automate Zeno and protection from your bot'],
         ].map(([to, icon, title, text], index) => (
           <Card key={to} index={index + 1} className="quick-card">
             <InternalLink to={to} navigate={navigate} className="quick-link">
@@ -124,7 +124,7 @@ export function OverviewSection({ ctx }) {
             <Icon name="file" />
           </span>
           <h2>No protected files yet</h2>
-          <p>Protect your first Luau, Lua or LuaJIT file — it will appear here with your real activity and usage.</p>
+          <p>Ask Zeno to build your first Luau, Lua, FiveM or LuaJIT script, then protect it with the built-in tool.</p>
           <InternalLink to="/dashboard/protection" navigate={navigate} className="btn btn-dark btn-small">
             Protect a file
           </InternalLink>
@@ -497,7 +497,7 @@ export function ProtectionSection({ ctx }) {
       setFile(null);
       setNotice({
         type: 'error',
-        text: `Unsupported file type: "${picked.name}". Zeox currently protects Luau (.luau) and Lua (.lua) files. LuaJIT is ready.`,
+        text: `Unsupported file type: "${picked.name}". The Protection tool supports Luau (.luau), Lua, FiveM and LuaJIT (.lua) files.`,
       });
       return;
     }
@@ -540,7 +540,7 @@ export function ProtectionSection({ ctx }) {
         sub="Drop a file, choose language and strength. The engine connects via api.zeox.xyz."
       />
       <ol className="protect-steps" aria-label="Protection steps">
-        <li><span>1</span><strong>Upload</strong><small>Luau (.luau), Lua (.lua) or LuaJIT (.lua)</small></li>
+        <li><span>1</span><strong>Upload</strong><small>Luau, Lua, FiveM or LuaJIT</small></li>
         <li><span>2</span><strong>Configure</strong><small>Language, strength &amp; options</small></li>
         <li><span>3</span><strong>Queue &amp; download</strong><small>Track status in Latest</small></li>
       </ol>
@@ -583,7 +583,7 @@ export function ProtectionSection({ ctx }) {
               <>
                 <p className="dropzone-title">Drag &amp; drop your file</p>
                 <p className="dropzone-sub">
-                  Luau (.luau), Lua (.lua) or LuaJIT (.lua) — up to {plan.maxFileMb} MB on {plan.name}. LuaJIT is ready.
+                  Luau, Lua, FiveM or LuaJIT — up to {plan.maxFileMb} MB on {plan.name}.
                 </p>
                 <button
                   type="button"
@@ -772,8 +772,8 @@ export function LatestSection({ ctx }) {
         strong="Protected Files."
         sub="Your most recent protection builds."
       >
-        <InternalLink to="/dashboard/protection" navigate={navigate} className="btn btn-dark btn-small dash-cta">
-          <Icon name="zap" className="dash-icon dash-icon-sm" /> Protect a file
+        <InternalLink to="/dashboard/agent" navigate={navigate} className="btn btn-dark btn-small dash-cta">
+          <Icon name="agent" className="dash-icon dash-icon-sm" /> Ask Zeno
         </InternalLink>
       </SectionHead>
       {confirmElement}
@@ -795,7 +795,7 @@ export function LatestSection({ ctx }) {
             value={languageFilter}
             onChange={setLanguageFilter}
             options={[
-              { value: 'all', label: 'All languages', desc: 'Luau, Lua and LuaJIT together' },
+              { value: 'all', label: 'All languages', desc: 'Luau, Lua, FiveM and LuaJIT together' },
               ...AVAILABLE_LANGUAGES.map((lang) => ({ value: lang.id, label: lang.label, desc: `${lang.ext} files only`, icon: lang.ext.replace('.', '') })),
             ]}
           />

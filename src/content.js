@@ -1,14 +1,14 @@
 // كل نصوص الهوية في مكان واحد — غيّرها من هنا فقط.
 export const content = {
   brand: 'Zeox',
-  navLinks: ['Obfuscator', 'Features', 'Download', 'Docs'],
+  navLinks: ['Zeno', 'Features', 'Languages', 'Docs'],
   loginLabel: 'Login',
   joinDiscordLabel: 'Join Discord',
-  headlineMuted: 'Protect your',
-  headlineStrong: 'Obfuscator Files.',
+  headlineMuted: 'Meet Zeno,',
+  headlineStrong: 'your Lua AI Agent.',
   subtext:
-    'Obfuscate and protect Luau, Lua and LuaJIT files with VM virtualization and anti-tamper. ',
-  ctaLabel: 'Open Dashboard',
+    'The AI Agent specialized in Luau, Lua, FiveM and LuaJIT — write, edit, explain and protect your scripts in one place. ',
+  ctaLabel: 'Try Zeno',
   ctaHint: 'Dashboard & login coming soon — join Discord to get access.',
   poweredByLabel: 'Powered by Discord',
   footerLinks: ['zeox.xyz', 'get.zeox.xyz', 'api.zeox.xyz'],

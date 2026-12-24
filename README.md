@@ -1,9 +1,18 @@
 # Zeox Website
 
-Design removed. This repository currently contains only a minimal empty
-skeleton that builds successfully, plus non-design logic kept for later:
-Supabase client (`src/lib/supabase.js`), authentication logic
-(`src/lib/auth.js`), API client (`src/lib/zeoxApi.js`), and database
-migrations (`supabase/`).
+Zeox is home to **Zeno**, an AI Agent specialized in **Luau, Lua, FiveM and
+LuaJIT**. Zeno writes and edits scripts, explains errors, works with attached
+files and a Variables Box, and creates downloadable files.
 
-No new design has been built yet.
+Protection (VM virtualization, Anti-Tamper and string encryption for the same
+four languages) is a built-in tool inside the Agent experience, alongside the
+dashboard, Latest files, API keys, billing and support.
+
+- `zeox.xyz` — official website
+- `get.zeox.xyz` — app download
+- `api.zeox.xyz` — Zeno Agent and protection APIs
+
+React + Vite frontend with Supabase Email/Discord login. Secrets live only in
+host environment variables, never in this repository.
+
+Design template adaptation: Axel AI Landing Page by Muhammad Tanveer Abbas (MIT) — https://github.com/MuhammadTanveerAbbas/Axel-AI-Landing-Page — warm editorial paper, mono annotations, pill buttons and framed product plates, adapted for Zeno. Local preview only until approved.
