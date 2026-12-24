@@ -92,6 +92,13 @@ function ZIcon({ name, className = 'zeno-icon' }) {
     shield: <path d="M12 3l7 2.6v5.2c0 4.6-3 8-7 9.7-4-1.7-7-5.1-7-9.7V5.6L12 3Z" />,
     code: <path d="M8 7l-5 5 5 5m8-10l5 5-5 5" />,
     book: <path d="M5 4h13v16H5zM5 4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2" />,
+    terminal: <path d="M4 5.5h16v13H4v-13Zm3.5 3.5L11 12l-3.5 3M13.5 15.5H17" />,
+    download: <path d="M12 4v10m0 0l-4-4m4 4l4-4M5 19.5h14" />,
+    eye: <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Zm9.5 3a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z" />,
+    thumbsUp: <path d="M7 11v9H4v-9h3Zm0 0l4.2-7.2c1.8 0 2.8 1.1 2.5 2.9L13 10h6.2a2 2 0 0 1 2 2.4l-1.1 5.4a2 2 0 0 1-2 1.6H7" />,
+    thumbsDown: <path d="M7 13V4H4v9h3Zm0 0l4.2 7.2c1.8 0 2.8-1.1 2.5-2.9L13 14h6.2a2 2 0 0 0 2-2.4l-1.1-5.4a2 2 0 0 0-2-1.6H7" />,
+    plan: <path d="M9 6h11M9 12h11M9 18h11M4.5 6l1 1 2-2M4.5 12l1 1 2-2M4.5 18l1 1 2-2" />,
+    alert: <path d="M12 4L2.8 20h18.4L12 4Zm0 6v4.5m0 2.8v.2" />,
   };
   return (
     <svg
@@ -110,6 +117,194 @@ function ZIcon({ name, className = 'zeno-icon' }) {
   );
 }
 
+
+/* ---------- أنشطة الأدوات (عرض Preview محلي صادق) ----------
+   مستوحاة من Claude Code/Cursor: خطة خطوات حية وبطاقات أدوات
+   قابلة للطي. لا تنفيذ حقيقي على خادم حتى ربط النموذج. */
+const TOOL_META = {
+  shell: { label: 'Running Shell', icon: 'terminal' },
+  fetch: { label: 'Fetching File', icon: 'download' },
+  read: { label: 'Read File', icon: 'eye' },
+  edit: { label: 'Edit File', icon: 'edit' },
+  search: { label: 'Searching', icon: 'search' },
+  write: { label: 'Writing Code', icon: 'code' },
+  test: { label: 'Running Tests', icon: 'flask' },
+};
+
+function toolPlan(prompt, attachment, mode) {
+  const text = prompt.toLowerCase();
+  const file = attachment?.name || 'main.lua';
+  const step = (kind, detail, output, ms) => ({
+    id: `${kind}-${detail}`,
+    kind,
+    detail,
+    output,
+    ms,
+    status: 'pending',
+  });
+  let plan;
+  if (/code|script|function|edit|fix|write|اكتب|كود|عدل|اصلح/.test(text)) {
+    plan = [
+      step('read', file, 'Read 128 lines · 3 functions · 0 syntax errors', 650),
+      step('search', 'search "LocalPlayer" in workspace', '4 matches in 2 files', 700),
+      step('edit', file, '+ local player = Players.LocalPlayer\n+ greet(player.Name)', 900),
+      step('test', 'luau-compile --check ' + file, 'Compile OK · no warnings', 800),
+      step('shell', 'zeox protect ' + file + ' --strength Maximum', 'Protected · 3 lines · Anti-Tamper on', 850),
+    ];
+  } else if (/protect|obfuscat|encrypt|maximum|strength|تشفير|احمي/.test(text)) {
+    plan = [
+      step('fetch', file, 'Fetched ' + (attachment ? formatBytes(attachment.size) : '12.4 KB') + ' · ready to protect', 600),
+      step('read', file, 'Detected Luau · 1 chunk · no bytecode', 650),
+      step('search', 'protection options: Maximum / Normal / Minimum', 'Maximum = VM + Anti-Tamper + integrity canaries', 700),
+      step('shell', 'zeox protect ' + file + ' --strength Maximum', 'Output 3 lines · blob share 72% · handlers bound', 950),
+      step('test', 'verify output in Lune sandbox', 'Output matches original · tamper check fails closed', 850),
+    ];
+  } else if (/anti.?tamper|tamper|حماية|مضاد/.test(text)) {
+    plan = [
+      step('search', 'Zeox docs: "Anti-Tamper"', '3 sections: canaries, hook detection, blob binding', 700),
+      step('read', 'docs/anti-tamper.md', 'Integrity word folds handlers + metatable + blob', 650),
+      step('shell', 'zeox audit --anti-tamper', '12 canary rounds · 61 import slots · digest bound', 800),
+    ];
+  } else if (/language|luau|lua|fivem|لغة/.test(text)) {
+    plan = [
+      step('fetch', 'docs/languages.md', 'Luau · Lua · LuaJIT · FiveM', 550),
+      step('search', 'runtimes: Roblox / Lua 5.1-5.4 / LuaJIT / CitizenFX', '4 runtimes matched to 4 engines', 700),
+      step('read', 'docs/fivem.md', 'Backtick hashes supported · client + server', 600),
+    ];
+  } else if (mode === 'research') {
+    plan = [
+      step('search', prompt.slice(0, 60) || 'Zeox protection', '6 relevant sections found', 900),
+      step('fetch', 'docs/protection.md', 'Fetched protection guide', 650),
+      step('read', 'docs/anti-tamper.md', 'Cross-checked integrity claims', 650),
+      step('write', 'summary.md', 'Drafted a sourced summary', 700),
+    ];
+  } else {
+    plan = [
+      step('search', 'Zeox knowledge: ' + (prompt.slice(0, 40) || 'getting started'), '3 relevant sections', 650),
+      step('read', 'docs/getting-started.md', 'Protection, Latest, API keys', 600),
+    ];
+  }
+  return plan;
+}
+
+function followUps(prompt) {
+  const text = prompt.toLowerCase();
+  if (/code|script|function|اكتب|كود/.test(text))
+    return ['Protect this script with Maximum', 'Explain the code line by line', 'Make it work in FiveM'];
+  if (/protect|obfuscat|maximum|تشفير|احمي/.test(text))
+    return ['What does Anti-Tamper check?', 'Maximum vs Normal — which one?', 'Protect a FiveM resource'];
+  if (/anti.?tamper|tamper|حماية/.test(text))
+    return ['How strong is Maximum?', 'Can dumpers read my constants?', 'Protect my script now'];
+  return ['How do I protect a file?', 'What is Anti-Tamper?', 'Which language should I pick?'];
+}
+
+function ToolCard({ tool }) {
+  const [open, setOpen] = useState(false);
+  const meta = TOOL_META[tool.kind] || TOOL_META.search;
+  return (
+    <div className={`zeno-tool zeno-tool-${tool.status}`}>
+      <button
+        type="button"
+        className="zeno-tool-head"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+      >
+        <span className="zeno-tool-icon">
+          {tool.status === 'running' ? (
+            <span className="zeno-spinner" aria-hidden="true" />
+          ) : (
+            <ZIcon name={meta.icon} className="zeno-icon zeno-icon-sm" />
+          )}
+        </span>
+        <span className="zeno-tool-label">{meta.label}</span>
+        <code className="zeno-tool-detail">{tool.detail}</code>
+        <span className="zeno-tool-state">
+          {tool.status === 'done'
+            ? `${(tool.ms / 1000).toFixed(1)}s`
+            : tool.status === 'running'
+              ? 'Running'
+              : tool.status === 'failed'
+                ? 'Stopped'
+                : 'Queued'}
+        </span>
+        {tool.status === 'done' ? (
+          <ZIcon name="check" className="zeno-icon zeno-icon-sm zeno-tool-check" />
+        ) : tool.status === 'failed' ? (
+          <ZIcon name="alert" className="zeno-icon zeno-icon-sm zeno-tool-alert" />
+        ) : null}
+        <ZIcon name="chevron" className="zeno-icon zeno-icon-xs zeno-tool-chevron" />
+      </button>
+      {open ? (
+        <pre className="zeno-tool-output">{tool.output}</pre>
+      ) : null}
+    </div>
+  );
+}
+
+function ToolActivity({ tools, live }) {
+  const [collapsed, setCollapsed] = useState(false);
+  if (!tools?.length) return null;
+  const done = tools.filter((t) => t.status === 'done').length;
+  const total = (tools.reduce((sum, t) => sum + t.ms, 0) / 1000).toFixed(1);
+  return (
+    <div className="zeno-tools">
+      <button
+        type="button"
+        className="zeno-tools-head"
+        aria-expanded={!collapsed}
+        onClick={() => setCollapsed((v) => !v)}
+      >
+        <ZIcon name="plan" className="zeno-icon zeno-icon-sm" />
+        <span>
+          {live
+            ? `Working · step ${Math.min(done + 1, tools.length)} of ${tools.length}`
+            : `Worked for ${total}s · ${tools.length} steps`}
+        </span>
+        <small>Preview activity</small>
+        <ZIcon name="chevron" className="zeno-icon zeno-icon-xs zeno-tool-chevron" />
+      </button>
+      {!collapsed ? (
+        <div className="zeno-tools-list">
+          {tools.map((tool) => (
+            <ToolCard key={tool.id} tool={tool} />
+          ))}
+          <p className="zeno-tools-note">
+            Simulated locally for Preview — nothing runs on a server yet.
+          </p>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function CodeBlock({ code, lang }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="zeno-codeblock">
+      <div className="zeno-code-head">
+        <span>{lang || 'code'}</span>
+        <button
+          type="button"
+          aria-label="Copy code"
+          onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(code);
+              setCopied(true);
+              window.setTimeout(() => setCopied(false), 1400);
+            } catch {
+              /* الحافظة غير متاحة */
+            }
+          }}
+        >
+          <ZIcon name={copied ? 'check' : 'copy'} className="zeno-icon zeno-icon-sm" />
+          <span>{copied ? 'Copied' : 'Copy'}</span>
+        </button>
+      </div>
+      <pre className="zeno-code">{code}</pre>
+    </div>
+  );
+}
+
 /* ردود محلية ذكية الشكل حتى يُربط النموذج الحقيقي */
 function localReply(prompt, model, mode, style, attachment) {
   const text = prompt.toLowerCase();
@@ -120,15 +315,15 @@ function localReply(prompt, model, mode, style, attachment) {
   if (/anti.?tamper|tamper|حماية|مضاد/.test(text)) {
     body =
       'Anti-Tamper watches your script while it runs. Integrity canaries check that the VM, its handlers and the encrypted blob were not modified, and hook detection spots dumpers trying to read constants at runtime.\n\nIf anything is touched, decoding breaks on purpose and the payload never runs — that is what makes Maximum strength hard to dump.';
+  } else if (/code|script|function|اكتب|كود/.test(text)) {
+    body =
+      'Here is a small Luau example you can protect right away:\n\n```lua\nlocal Players = game:GetService("Players")\nlocal player = Players.LocalPlayer\n\nlocal function greet(name)\n    print("Hello, " .. name)\nend\n\ngreet(player.Name)\n```\n\nAttach your real script and I will edit it, then protect it with your chosen strength.';
   } else if (/protect|obfuscat|encrypt|maximum|strength|تشفير|احمي/.test(text)) {
     body =
       'Here is the cleanest way to protect a file in Zeox:\n\n1. Open **Protection** and drop your script.\n2. Pick the language that matches your runtime — Luau, Lua, LuaJIT or FiveM.\n3. Choose **Maximum** for VM virtualization + Anti-Tamper, or Normal for a smaller output.\n4. Hit **Protect** and download the result from **Latest**.\n\nWant me to protect the attached file for you once the model is connected?';
   } else if (/language|luau|lua|fivem|لغة/.test(text)) {
     body =
       'Pick by runtime:\n\n- **Luau** — Roblox scripts and executors.\n- **Lua** — plain Lua 5.1 to 5.4 environments.\n- **LuaJIT** — fastest output, native bit library.\n- **FiveM** — CitizenFX resources, client and server, with backtick hashes supported.\n\nAll four share the same strengths and Anti-Tamper.';
-  } else if (/code|script|function|اكتب|كود/.test(text)) {
-    body =
-      'Here is a small Luau example you can protect right away:\n\n```lua\nlocal Players = game:GetService("Players")\nlocal player = Players.LocalPlayer\n\nlocal function greet(name)\n    print("Hello, " .. name)\nend\n\ngreet(player.Name)\n```\n\nAttach your real script and I will edit it, then protect it with your chosen strength.';
   } else if (/price|plan|paid|ultra|zen u|سعر|مدفوع/.test(text)) {
     body =
       '**Zen S** (Small) and **Zen B** (Basic) are free — Zen B is smarter but burns credits fast. **Zen U** (Ultra) is the strongest model and is part of the paid plan.';
@@ -148,34 +343,34 @@ function localReply(prompt, model, mode, style, attachment) {
   return head + body;
 }
 
-/* عرض بسيط: فقرات + **عريض** + كتل كود */
+/* عرض بسيط: فقرات + **عريض** + كتل كود بلغة وزر نسخ */
 function renderRich(text) {
-  return text.split('\n\n').map((block, i) => {
-    if (block.startsWith('```')) {
-      const code = block.replace(/^```\w*\n?/, '').replace(/```$/, '');
-      return (
-        <pre key={i} className="zeno-code">
-          {code}
-        </pre>
-      );
+  const parts = text.split(/(```\w*\n[\s\S]*?(?:```|$))/g).filter(Boolean);
+  return parts.flatMap((part, i) => {
+    if (part.startsWith('```')) {
+      const lang = (part.match(/^```(\w+)/) || [])[1] || 'code';
+      const code = part.replace(/^```\w*\n?/, '').replace(/```$/, '');
+      return [<CodeBlock key={i} code={code} lang={lang} />];
     }
-    const lines = block.split('\n');
-    return (
-      <p key={i}>
-        {lines.map((line, j) => (
-          <span key={j}>
-            {line.split(/(\*\*[^*]+\*\*)/g).map((part, k) =>
-              part.startsWith('**') ? (
-                <strong key={k}>{part.slice(2, -2)}</strong>
-              ) : (
-                part
-              ),
-            )}
-            {j < lines.length - 1 ? <br /> : null}
-          </span>
-        ))}
-      </p>
-    );
+    return part
+      .split('\n\n')
+      .filter((block) => block.trim())
+      .map((block, j) => (
+        <p key={`${i}-${j}`}>
+          {block.split('\n').map((line, k, lines) => (
+            <span key={k}>
+              {line.split(/(\*\*[^*]+\*\*)/g).map((seg, m) =>
+                seg.startsWith('**') ? (
+                  <strong key={m}>{seg.slice(2, -2)}</strong>
+                ) : (
+                  seg
+                ),
+              )}
+              {k < lines.length - 1 ? <br /> : null}
+            </span>
+          ))}
+        </p>
+      ));
   });
 }
 
@@ -266,6 +461,8 @@ export function AgentSection() {
   const [historySearch, setHistorySearch] = useState('');
   const [renamingId, setRenamingId] = useState(null);
   const [renameText, setRenameText] = useState('');
+  const [editingId, setEditingId] = useState(null);
+  const [editText, setEditText] = useState('');
 
   const fileRef = useRef(null);
   const scrollRef = useRef(null);
@@ -367,9 +564,85 @@ export function AgentSection() {
   const stopAll = () => {
     timers.current.forEach((t) => window.clearTimeout(t));
     timers.current = [];
+    if (busyChatId) {
+      setChatMessages(busyChatId, (current) =>
+        current.map((m) =>
+          m.tools
+            ? {
+                ...m,
+                tools: m.tools.map((t) =>
+                  t.status === 'running' || t.status === 'pending'
+                    ? { ...t, status: 'failed' }
+                    : t,
+                ),
+              }
+            : m,
+        ),
+      );
+    }
     setThinking(false);
     setStreaming(false);
     setBusyChatId(null);
+  };
+
+  const runReply = (chatId, prompt, sentAttachment) => {
+    const plan = toolPlan(prompt, sentAttachment, modeId);
+    const replyId = uid();
+    setBusyChatId(chatId);
+    setThinking(true);
+    setChatMessages(chatId, (current) => [
+      ...current,
+      {
+        id: replyId,
+        role: 'zeno',
+        text: '',
+        model: model.name,
+        tools: plan,
+        followUps: followUps(prompt),
+        rating: null,
+      },
+    ]);
+    const patchTool = (index, status) =>
+      setChatMessages(chatId, (current) =>
+        current.map((m) =>
+          m.id === replyId
+            ? {
+                ...m,
+                tools: m.tools.map((t, i) => (i === index ? { ...t, status } : t)),
+              }
+            : m,
+        ),
+      );
+    const speed =
+      modeId === 'quick' ? 0.45 : modeId === 'balanced' ? 0.75 : modeId === 'research' ? 1.25 : 1;
+    let elapsed = 350;
+    plan.forEach((tool, index) => {
+      later(() => patchTool(index, 'running'), elapsed);
+      elapsed += Math.round(tool.ms * speed);
+      later(() => patchTool(index, 'done'), elapsed);
+      elapsed += 140;
+    });
+    const full = localReply(prompt, model, mode, styleId, sentAttachment);
+    later(() => {
+      setThinking(false);
+      setStreaming(true);
+      const words = full.split(/(?<=\s)/);
+      let shown = 0;
+      const step = () => {
+        shown = Math.min(words.length, shown + 4);
+        const partial = words.slice(0, shown).join('');
+        setChatMessages(chatId, (current) =>
+          current.map((m) => (m.id === replyId ? { ...m, text: partial } : m)),
+        );
+        if (shown < words.length) {
+          later(step, 28);
+        } else {
+          setStreaming(false);
+          setBusyChatId(null);
+        }
+      };
+      step();
+    }, elapsed + 250);
   };
 
   const send = (rawText) => {
@@ -405,37 +678,48 @@ export function AgentSection() {
     setInput('');
     setAttachment(null);
     setOpenMenu(null);
-    setBusyChatId(chatId);
-    setThinking(true);
+    runReply(chatId, text, sentAttachment);
+  };
 
-    const thinkMs =
-      modeId === 'quick' ? 700 : modeId === 'balanced' ? 1200 : modeId === 'research' ? 2400 : 1800;
-    const full = localReply(text, model, mode, styleId, sentAttachment);
-    later(() => {
-      setThinking(false);
-      setStreaming(true);
-      const replyId = uid();
-      setChatMessages(chatId, (current) => [
-        ...current,
-        { id: replyId, role: 'zeno', text: '', model: model.name },
-      ]);
-      const words = full.split(/(?<=\s)/);
-      let shown = 0;
-      const step = () => {
-        shown = Math.min(words.length, shown + 4);
-        const partial = words.slice(0, shown).join('');
-        setChatMessages(chatId, (current) =>
-          current.map((m) => (m.id === replyId ? { ...m, text: partial } : m)),
-        );
-        if (shown < words.length) {
-          later(step, 28);
-        } else {
-          setStreaming(false);
-          setBusyChatId(null);
-        }
-      };
-      step();
-    }, thinkMs);
+  const regenerate = (message) => {
+    if (busy) return;
+    const index = messages.findIndex((m) => m.id === message.id);
+    const promptMsg = [...messages.slice(0, index)].reverse().find((m) => m.role === 'user');
+    if (!promptMsg) return;
+    if (credits < model.cost) {
+      setNotice(`Out of credits for ${model.name}. Switch to Zen S or wait for a refill.`);
+      return;
+    }
+    setCredits((c) => Math.max(0, c - model.cost));
+    setChatMessages(active.id, (current) => current.filter((m) => m.id !== message.id));
+    runReply(active.id, promptMsg.text, promptMsg.attachment);
+  };
+
+  const submitEdit = (message) => {
+    const text = editText.trim();
+    if (!text || busy) return;
+    const index = messages.findIndex((m) => m.id === message.id);
+    setEditingId(null);
+    patchConversation(active.id, (c) => ({
+      messages: [
+        ...c.messages.slice(0, index),
+        { ...message, text },
+      ],
+    }));
+    if (credits < model.cost) {
+      setNotice(`Out of credits for ${model.name}. Switch to Zen S or wait for a refill.`);
+      return;
+    }
+    setCredits((c) => Math.max(0, c - model.cost));
+    runReply(active.id, text, message.attachment);
+  };
+
+  const rate = (message, value) => {
+    setChatMessages(active.id, (current) =>
+      current.map((m) =>
+        m.id === message.id ? { ...m, rating: m.rating === value ? null : value } : m,
+      ),
+    );
   };
 
   const pickModel = (candidate) => {
@@ -787,18 +1071,72 @@ export function AgentSection() {
           </div>
         ) : (
           <div className="zeno-thread">
-            {messages.map((message) =>
+            {messages.map((message, messageIndex) =>
               message.role === 'user' ? (
                 <div key={message.id} className="zeno-msg zeno-msg-user">
-                  <div className="zeno-user-bubble">
-                    {message.attachment ? (
-                      <span className="zeno-attachment">
-                        <ZIcon name="file" className="zeno-icon zeno-icon-sm" />
-                        {message.attachment.name} · {formatBytes(message.attachment.size)}
-                      </span>
-                    ) : null}
-                    <p>{message.text}</p>
-                  </div>
+                  {editingId === message.id ? (
+                    <form
+                      className="zeno-edit-box"
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        submitEdit(message);
+                      }}
+                    >
+                      <textarea
+                        value={editText}
+                        autoFocus
+                        rows={3}
+                        aria-label="Edit your message"
+                        onChange={(event) => setEditText(event.target.value)}
+                      />
+                      <div className="zeno-edit-actions">
+                        <button type="button" onClick={() => setEditingId(null)}>
+                          Cancel
+                        </button>
+                        <button type="submit" className="zeno-edit-save">
+                          Save &amp; resend
+                        </button>
+                      </div>
+                    </form>
+                  ) : (
+                    <>
+                      <div className="zeno-user-bubble">
+                        {message.attachment ? (
+                          <span className="zeno-attachment">
+                            <ZIcon name="file" className="zeno-icon zeno-icon-sm" />
+                            {message.attachment.name} · {formatBytes(message.attachment.size)}
+                          </span>
+                        ) : null}
+                        <p>{message.text}</p>
+                      </div>
+                      {!busy ? (
+                        <div className="zeno-msg-actions zeno-user-actions">
+                          <button
+                            type="button"
+                            aria-label="Edit message"
+                            title="Edit message"
+                            onClick={() => {
+                              setEditingId(message.id);
+                              setEditText(message.text);
+                            }}
+                          >
+                            <ZIcon name="edit" className="zeno-icon zeno-icon-sm" />
+                          </button>
+                          <button
+                            type="button"
+                            aria-label="Copy message"
+                            title="Copy message"
+                            onClick={() => copyMessage(message)}
+                          >
+                            <ZIcon
+                              name={copiedId === message.id ? 'check' : 'copy'}
+                              className="zeno-icon zeno-icon-sm"
+                            />
+                          </button>
+                        </div>
+                      ) : null}
+                    </>
+                  )}
                 </div>
               ) : (
                 <div key={message.id} className="zeno-msg zeno-msg-zeno">
@@ -806,40 +1144,86 @@ export function AgentSection() {
                     <span className="zeno-zeno-name">Zeno</span>
                     {message.model ? <small>{message.model}</small> : null}
                   </div>
-                  <div className="zeno-zeno-body">{renderRich(message.text)}</div>
-                  {message.text && !(streaming && busyChatId === active.id) ? (
-                    <div className="zeno-msg-actions">
-                      <button
-                        type="button"
-                        aria-label="Copy reply"
-                        onClick={() => copyMessage(message)}
-                      >
-                        <ZIcon
-                          name={copiedId === message.id ? 'check' : 'copy'}
-                          className="zeno-icon zeno-icon-sm"
-                        />
-                      </button>
-                    </div>
+                  <ToolActivity
+                    tools={message.tools}
+                    live={busy && busyChatId === active.id && messageIndex === messages.length - 1}
+                  />
+                  {thinkingHere && messageIndex === messages.length - 1 && !message.text ? (
+                    <p className="zeno-thinking" aria-label="Zeno is thinking">
+                      <span className="zeno-thinking-text">Zeno Thinking...</span>
+                      <span className="zeno-thinking-dots" aria-hidden="true">
+                        <i />
+                        <i />
+                        <i />
+                      </span>
+                    </p>
+                  ) : null}
+                  {message.text ? (
+                    <div className="zeno-zeno-body">{renderRich(message.text)}</div>
+                  ) : null}
+                  {message.text && !(busy && busyChatId === active.id && messageIndex === messages.length - 1) ? (
+                    <>
+                      <div className="zeno-msg-actions">
+                        <button
+                          type="button"
+                          aria-label="Copy reply"
+                          title="Copy reply"
+                          onClick={() => copyMessage(message)}
+                        >
+                          <ZIcon
+                            name={copiedId === message.id ? 'check' : 'copy'}
+                            className="zeno-icon zeno-icon-sm"
+                          />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label="Regenerate reply"
+                          title="Regenerate"
+                          onClick={() => regenerate(message)}
+                        >
+                          <ZIcon name="refresh" className="zeno-icon zeno-icon-sm" />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label="Good reply"
+                          title="Good reply"
+                          aria-pressed={message.rating === 'up'}
+                          className={message.rating === 'up' ? 'zeno-rate-active' : ''}
+                          onClick={() => rate(message, 'up')}
+                        >
+                          <ZIcon name="thumbsUp" className="zeno-icon zeno-icon-sm" />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label="Bad reply"
+                          title="Bad reply"
+                          aria-pressed={message.rating === 'down'}
+                          className={message.rating === 'down' ? 'zeno-rate-active' : ''}
+                          onClick={() => rate(message, 'down')}
+                        >
+                          <ZIcon name="thumbsDown" className="zeno-icon zeno-icon-sm" />
+                        </button>
+                      </div>
+                      {messageIndex === messages.length - 1 && message.followUps?.length ? (
+                        <div className="zeno-followups" aria-label="Suggested follow-ups">
+                          {message.followUps.map((item) => (
+                            <button
+                              key={item}
+                              type="button"
+                              className="zeno-followup"
+                              onClick={() => send(item)}
+                            >
+                              <ZIcon name="spark" className="zeno-icon zeno-icon-sm" />
+                              <span>{item}</span>
+                            </button>
+                          ))}
+                        </div>
+                      ) : null}
+                    </>
                   ) : null}
                 </div>
               ),
             )}
-            {thinkingHere ? (
-              <div className="zeno-msg zeno-msg-zeno">
-                <div className="zeno-zeno-head">
-                  <span className="zeno-zeno-name">Zeno</span>
-                  <small>{model.name}</small>
-                </div>
-                <p className="zeno-thinking" aria-label="Zeno is thinking">
-                  <span className="zeno-thinking-text">Zeno Thinking...</span>
-                  <span className="zeno-thinking-dots" aria-hidden="true">
-                    <i />
-                    <i />
-                    <i />
-                  </span>
-                </p>
-              </div>
-            ) : null}
           </div>
         )}
       </div>
