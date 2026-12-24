@@ -1,18 +1,25 @@
 import { supabase } from './supabase.js';
+import { fetchWithFallback } from './apiFallback.js';
 
-/* عميل Zeno الحقيقي: كل الطلبات تذهب إلى api.zeox.xyz/agent/v1/*
+/* عميل Zeno الحقيقي: الطلبات تذهب إلى api.zeox.xyz/agent/v1/* أولًا،
+   وعند فشل الاتصال أو 5xx تُجرَّب النسخة الاحتياطية على Railway تلقائيًا.
    لا يوجد أي مفتاح API في كود الموقع — مفاتيح النماذج على الخادم فقط.
    المصادقة: توكن جلسة Supabase الحالي إن وجد. */
 
-const API_BASE = (
+const PRIMARY_BASE = (
   import.meta.env.VITE_ZEOX_API_URL || 'https://api.zeox.xyz'
 ).replace(/\/+$/, '');
+const FALLBACK_BASE = (
+  import.meta.env.VITE_ZEOX_API_FALLBACK_URL ||
+  'https://zeox-api-production.up.railway.app'
+).replace(/\/+$/, '');
+const API_BASES = [...new Set([PRIMARY_BASE, FALLBACK_BASE])];
 
 export const ZENO_API_HOST = (() => {
   try {
-    return new URL(API_BASE).host;
+    return new URL(PRIMARY_BASE).host;
   } catch {
-    return API_BASE;
+    return PRIMARY_BASE;
   }
 })();
 
@@ -48,7 +55,7 @@ function errorFromBody(data, status) {
   if (code === 'PROVIDER_NOT_CONFIGURED' || status === 503) {
     return new ZenoApiError(
       `Zeno is not configured on the server yet (${code || 'PROVIDER_NOT_CONFIGURED'}). ` +
-        'The API keys on api.zeox.xyz still need to be set — no reply was generated.',
+        'The API keys on the server still need to be set — no reply was generated.',
       { code: code || 'PROVIDER_NOT_CONFIGURED', status },
     );
   }
@@ -66,22 +73,28 @@ function errorFromBody(data, status) {
 }
 
 async function post(path, body, { signal, accept } = {}) {
-  let response;
+  /* مفتاح واحد للطلب المنطقي كله: لو انتقل للاحتياطي لا يتكرر الخصم */
+  const idempotencyKey =
+    globalThis.crypto?.randomUUID?.() ||
+    `zeno-${Date.now()}-${Math.random().toString(36).slice(2)}`;
   try {
-    response = await fetch(`${API_BASE}/agent/v1${path}`, {
+    return await fetchWithFallback(fetch, API_BASES, `/agent/v1${path}`, {
       method: 'POST',
-      headers: { ...(await authHeaders()), ...(accept ? { Accept: accept } : {}) },
+      headers: {
+        ...(await authHeaders()),
+        ...(accept ? { Accept: accept } : {}),
+        'Idempotency-Key': idempotencyKey,
+      },
       body: JSON.stringify(body),
       signal,
     });
   } catch (error) {
     if (error?.name === 'AbortError') throw error;
     throw new ZenoApiError(
-      `Could not reach ${ZENO_API_HOST} — the Zeno API is not deployed or not reachable yet. No reply was generated.`,
+      `Could not reach ${ZENO_API_HOST} or the backup API — no reply was generated.`,
       { code: 'NETWORK_ERROR' },
     );
   }
-  return response;
 }
 
 async function postJson(path, body, options) {
