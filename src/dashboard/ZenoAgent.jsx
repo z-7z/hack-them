@@ -85,6 +85,10 @@ function ZIcon({ name, className = 'zeno-icon' }) {
     ),
     refresh: <path d="M20 12a8 8 0 1 1-2.3-5.6M20 3.5v4h-4" />,
     edit: <path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19l-4 1Z" />,
+    history: <path d="M4.5 12a7.5 7.5 0 1 1 2.2 5.3M4.5 12H2.8m1.7 0l.4-3.4M12 8v4.4l3 1.8" />,
+    trash: <path d="M4.5 6.5h15M9.5 6V4h5v2m-7.5.5l.8 13h8.4l.8-13M10 10.5v6m4-6v6" />,
+    search: <path d="M11 5a6 6 0 1 0 0 12 6 6 0 0 0 0-12Zm4.5 10.5L20 20" />,
+    chat: <path d="M4 5.5h16v10H9l-5 4v-14Z" />,
     shield: <path d="M12 3l7 2.6v5.2c0 4.6-3 8-7 9.7-4-1.7-7-5.1-7-9.7V5.6L12 3Z" />,
     code: <path d="M8 7l-5 5 5 5m8-10l5 5-5 5" />,
     book: <path d="M5 4h13v16H5zM5 4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2" />,
@@ -178,31 +182,151 @@ function renderRich(text) {
 const MATRIX =
   'X7K2 9QW4 ZEN0 3F8A K1M9 5R2T 8B6N Q0P4 7H3J 2D9S 6V1C 4L8X 9N3K 0Z5M 7A2Q';
 
+/* ---------- المحادثات السابقة: حفظ محلي في المتصفح ---------- */
+const STORAGE_KEY = 'zeox-zeno-conversations-v1';
+const CREDITS_KEY = 'zeox-zeno-credits-v1';
+
+const uid = () =>
+  `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`;
+
+function blankConversation() {
+  const now = Date.now();
+  return {
+    id: uid(),
+    title: 'New chat',
+    createdAt: now,
+    updatedAt: now,
+    messages: [],
+    modelId: 'zen-s',
+    modeId: 'deep',
+    styleId: 'normal',
+  };
+}
+
+function loadConversations() {
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : null;
+    if (parsed?.conversations?.length) {
+      const conversations = parsed.conversations.filter(
+        (c) => c && c.id && Array.isArray(c.messages),
+      );
+      if (conversations.length) {
+        const activeId = conversations.some((c) => c.id === parsed.activeId)
+          ? parsed.activeId
+          : conversations[0].id;
+        return { conversations, activeId };
+      }
+    }
+  } catch {
+    /* تخزين غير متاح: نبدأ بمحادثة فارغة */
+  }
+  const first = blankConversation();
+  return { conversations: [first], activeId: first.id };
+}
+
+function loadCredits() {
+  try {
+    const raw = window.localStorage.getItem(CREDITS_KEY);
+    if (raw === null) return 100;
+    const value = Number(raw);
+    return Number.isFinite(value) && value >= 0 && value <= 100 ? value : 100;
+  } catch {
+    return 100;
+  }
+}
+
+function formatChatDate(timestamp) {
+  const date = new Date(timestamp);
+  const today = new Date();
+  const sameDay = date.toDateString() === today.toDateString();
+  const time = date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  if (sameDay) return `Today · ${time}`;
+  const yesterday = new Date(today);
+  yesterday.setDate(today.getDate() - 1);
+  if (date.toDateString() === yesterday.toDateString()) return `Yesterday · ${time}`;
+  return `${date.toLocaleDateString([], { month: 'short', day: 'numeric' })} · ${time}`;
+}
+
 export function AgentSection() {
-  const [messages, setMessages] = useState([]);
+  const [stored] = useState(loadConversations);
+  const [conversations, setConversations] = useState(stored.conversations);
+  const [activeId, setActiveId] = useState(stored.activeId);
   const [input, setInput] = useState('');
   const [attachment, setAttachment] = useState(null);
   const [thinking, setThinking] = useState(false);
   const [streaming, setStreaming] = useState(false);
-  const [modelId, setModelId] = useState('zen-s');
-  const [modeId, setModeId] = useState('deep');
-  const [styleId, setStyleId] = useState('normal');
-  const [credits, setCredits] = useState(100);
+  const [busyChatId, setBusyChatId] = useState(null);
+  const [credits, setCredits] = useState(loadCredits);
   const [openMenu, setOpenMenu] = useState(null);
   const [notice, setNotice] = useState(null);
   const [listening, setListening] = useState(false);
   const [copiedId, setCopiedId] = useState(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [historySearch, setHistorySearch] = useState('');
+  const [renamingId, setRenamingId] = useState(null);
+  const [renameText, setRenameText] = useState('');
 
   const fileRef = useRef(null);
   const scrollRef = useRef(null);
   const inputRef = useRef(null);
   const timers = useRef([]);
-  const nextId = useRef(1);
 
+  const active =
+    conversations.find((c) => c.id === activeId) || conversations[0];
+  const messages = active.messages;
+  const modelId = MODELS.some((m) => m.id === active.modelId && !m.locked)
+    ? active.modelId
+    : 'zen-s';
+  const modeId = MODES.some((m) => m.id === active.modeId) ? active.modeId : 'deep';
+  const styleId = STYLES.some((s) => s.id === active.styleId)
+    ? active.styleId
+    : 'normal';
   const model = MODELS.find((m) => m.id === modelId);
   const mode = MODES.find((m) => m.id === modeId);
   const style = STYLES.find((s) => s.id === styleId);
   const busy = thinking || streaming;
+  const thinkingHere = thinking && busyChatId === active.id;
+
+  /* حفظ تلقائي: المحادثات والموديل والوضع لكل محادثة، والـCredits */
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({ conversations, activeId }),
+      );
+    } catch {
+      /* تجاهل: التخزين ممتلئ أو محجوب */
+    }
+  }, [conversations, activeId]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(CREDITS_KEY, String(credits));
+    } catch {
+      /* تجاهل */
+    }
+  }, [credits]);
+
+  const patchConversation = (id, patch) => {
+    setConversations((current) =>
+      current.map((c) =>
+        c.id === id
+          ? {
+              ...c,
+              ...(typeof patch === 'function' ? patch(c) : patch),
+              updatedAt: Date.now(),
+            }
+          : c,
+      ),
+    );
+  };
+
+  const setChatMessages = (id, updater) => {
+    patchConversation(id, (c) => ({
+      messages: typeof updater === 'function' ? updater(c.messages) : updater,
+    }));
+  };
 
   const matrixRows = useMemo(
     () => Array.from({ length: 7 }, (_, i) => MATRIX.slice(i * 9) + ' ' + MATRIX.slice(0, i * 9)),
@@ -210,16 +334,20 @@ export function AgentSection() {
   );
 
   useEffect(() => {
-    if (messages.length === 0 && !thinking) return;
+    if (messages.length === 0 && !thinkingHere) return;
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' });
-  }, [messages, thinking]);
+  }, [messages, thinkingHere, active.id]);
 
   useEffect(() => {
     const close = (event) => {
       if (!event.target.closest('[data-zeno-menu]')) setOpenMenu(null);
     };
     const escape = (event) => {
-      if (event.key === 'Escape') setOpenMenu(null);
+      if (event.key === 'Escape') {
+        setOpenMenu(null);
+        setHistoryOpen(false);
+        setRenamingId(null);
+      }
     };
     document.addEventListener('pointerdown', close);
     document.addEventListener('keydown', escape);
@@ -241,6 +369,7 @@ export function AgentSection() {
     timers.current = [];
     setThinking(false);
     setStreaming(false);
+    setBusyChatId(null);
   };
 
   const send = (rawText) => {
@@ -255,20 +384,28 @@ export function AgentSection() {
     setNotice(null);
     setCredits((c) => Math.max(0, c - model.cost));
     const sentAttachment = attachment;
-    setMessages((current) => [
-      ...current,
-      {
-        id: nextId.current++,
-        role: 'user',
-        text: text || 'Please look at my file.',
-        attachment: sentAttachment
-          ? { name: sentAttachment.name, size: sentAttachment.size }
-          : null,
-      },
-    ]);
+    const chatId = active.id;
+    const isFirst = messages.length === 0;
+    patchConversation(chatId, (c) => ({
+      title: isFirst
+        ? (text || sentAttachment?.name || 'New chat').slice(0, 48)
+        : c.title,
+      messages: [
+        ...c.messages,
+        {
+          id: uid(),
+          role: 'user',
+          text: text || 'Please look at my file.',
+          attachment: sentAttachment
+            ? { name: sentAttachment.name, size: sentAttachment.size }
+            : null,
+        },
+      ],
+    }));
     setInput('');
     setAttachment(null);
     setOpenMenu(null);
+    setBusyChatId(chatId);
     setThinking(true);
 
     const thinkMs =
@@ -277,8 +414,8 @@ export function AgentSection() {
     later(() => {
       setThinking(false);
       setStreaming(true);
-      const replyId = nextId.current++;
-      setMessages((current) => [
+      const replyId = uid();
+      setChatMessages(chatId, (current) => [
         ...current,
         { id: replyId, role: 'zeno', text: '', model: model.name },
       ]);
@@ -287,13 +424,14 @@ export function AgentSection() {
       const step = () => {
         shown = Math.min(words.length, shown + 4);
         const partial = words.slice(0, shown).join('');
-        setMessages((current) =>
+        setChatMessages(chatId, (current) =>
           current.map((m) => (m.id === replyId ? { ...m, text: partial } : m)),
         );
         if (shown < words.length) {
           later(step, 28);
         } else {
           setStreaming(false);
+          setBusyChatId(null);
         }
       };
       step();
@@ -308,19 +446,72 @@ export function AgentSection() {
       );
       return;
     }
-    setModelId(candidate.id);
+    patchConversation(active.id, { modelId: candidate.id });
     setNotice(null);
     setOpenMenu(null);
   };
 
   const newChat = () => {
-    stopAll();
-    setMessages([]);
+    if (messages.length === 0) {
+      setHistoryOpen(false);
+      inputRef.current?.focus();
+      return;
+    }
+    const fresh = blankConversation();
+    fresh.modelId = modelId;
+    fresh.modeId = modeId;
+    fresh.styleId = styleId;
+    setConversations((current) => [fresh, ...current]);
+    setActiveId(fresh.id);
     setInput('');
     setAttachment(null);
     setNotice(null);
+    setHistoryOpen(false);
     inputRef.current?.focus();
   };
+
+  const openChat = (id) => {
+    setActiveId(id);
+    setInput('');
+    setAttachment(null);
+    setNotice(null);
+    setHistoryOpen(false);
+    setRenamingId(null);
+  };
+
+  const deleteChat = (id) => {
+    if (busyChatId === id) stopAll();
+    const rest = conversations.filter((c) => c.id !== id);
+    if (rest.length === 0) {
+      const fresh = blankConversation();
+      setConversations([fresh]);
+      setActiveId(fresh.id);
+    } else {
+      setConversations(rest);
+      if (id === activeId) {
+        const next = [...rest].sort((a, b) => b.updatedAt - a.updatedAt)[0];
+        setActiveId(next.id);
+      }
+    }
+    setRenamingId(null);
+  };
+
+  const commitRename = (id) => {
+    const title = renameText.trim().slice(0, 60);
+    if (title) patchConversation(id, { title });
+    setRenamingId(null);
+  };
+
+  const visibleChats = [...conversations]
+    .sort((a, b) => b.updatedAt - a.updatedAt)
+    .filter((c) => {
+      const query = historySearch.trim().toLowerCase();
+      if (!query) return true;
+      return (
+        c.title.toLowerCase().includes(query) ||
+        c.messages.some((m) => m.text.toLowerCase().includes(query))
+      );
+    });
 
   const voice = () => {
     const Recognition =
@@ -377,6 +568,16 @@ export function AgentSection() {
         </div>
 
         <div className="zeno-head-actions">
+          <button
+            type="button"
+            className="zeno-history-btn"
+            aria-label="Previous chats"
+            aria-expanded={historyOpen}
+            onClick={() => setHistoryOpen((open) => !open)}
+          >
+            <ZIcon name="history" className="zeno-icon zeno-icon-sm" />
+            <span>History</span>
+          </button>
           <span className="zeno-credits" title="Credits left">
             {credits} credits
           </span>
@@ -434,6 +635,119 @@ export function AgentSection() {
         </div>
       </header>
 
+      {historyOpen ? (
+        <>
+          <button
+            type="button"
+            className="zeno-history-scrim"
+            aria-label="Close previous chats"
+            onClick={() => setHistoryOpen(false)}
+          />
+          <aside className="zeno-history" aria-label="Previous chats">
+            <div className="zeno-history-head">
+              <strong>Previous chats</strong>
+              <button
+                type="button"
+                className="zeno-history-close"
+                aria-label="Close"
+                onClick={() => setHistoryOpen(false)}
+              >
+                <ZIcon name="x" className="zeno-icon zeno-icon-sm" />
+              </button>
+            </div>
+            <button type="button" className="zeno-history-new" onClick={newChat}>
+              <ZIcon name="edit" className="zeno-icon zeno-icon-sm" />
+              <span>New chat</span>
+            </button>
+            <label className="zeno-history-search">
+              <ZIcon name="search" className="zeno-icon zeno-icon-sm" />
+              <input
+                type="search"
+                value={historySearch}
+                placeholder="Search chats..."
+                aria-label="Search previous chats"
+                onChange={(event) => setHistorySearch(event.target.value)}
+              />
+            </label>
+            <div className="zeno-history-list">
+              {visibleChats.length === 0 ? (
+                <p className="zeno-history-empty">No chats match your search.</p>
+              ) : (
+                visibleChats.map((chat) => (
+                  <div
+                    key={chat.id}
+                    className={`zeno-history-item${
+                      chat.id === active.id ? ' zeno-history-active' : ''
+                    }`}
+                  >
+                    {renamingId === chat.id ? (
+                      <form
+                        className="zeno-history-rename"
+                        onSubmit={(event) => {
+                          event.preventDefault();
+                          commitRename(chat.id);
+                        }}
+                      >
+                        <input
+                          value={renameText}
+                          autoFocus
+                          maxLength={60}
+                          aria-label="Chat title"
+                          onChange={(event) => setRenameText(event.target.value)}
+                          onBlur={() => commitRename(chat.id)}
+                        />
+                        <button type="submit" aria-label="Save title">
+                          <ZIcon name="check" className="zeno-icon zeno-icon-sm" />
+                        </button>
+                      </form>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          className="zeno-history-open"
+                          onClick={() => openChat(chat.id)}
+                        >
+                          <ZIcon name="chat" className="zeno-icon zeno-icon-sm" />
+                          <span className="zeno-history-text">
+                            <span className="zeno-history-title">{chat.title}</span>
+                            <small>
+                              {formatChatDate(chat.updatedAt)} ·{' '}
+                              {MODELS.find((m) => m.id === chat.modelId)?.name || 'Zen S'}
+                            </small>
+                          </span>
+                        </button>
+                        <span className="zeno-history-tools">
+                          <button
+                            type="button"
+                            aria-label={`Rename ${chat.title}`}
+                            onClick={() => {
+                              setRenamingId(chat.id);
+                              setRenameText(chat.title);
+                            }}
+                          >
+                            <ZIcon name="edit" className="zeno-icon zeno-icon-sm" />
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={`Delete ${chat.title}`}
+                            onClick={() => deleteChat(chat.id)}
+                          >
+                            <ZIcon name="trash" className="zeno-icon zeno-icon-sm" />
+                          </button>
+                        </span>
+                      </>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
+            <p className="zeno-history-foot">
+              Chats are saved on this device.
+            </p>
+          </aside>
+        </>
+      ) : null}
+
       {notice ? (
         <div className="zeno-notice" role="status">
           <ZIcon name="lock" className="zeno-icon zeno-icon-sm" />
@@ -445,7 +759,7 @@ export function AgentSection() {
       ) : null}
 
       <div className="zeno-scroll" ref={scrollRef} aria-live="polite">
-        {messages.length === 0 && !thinking ? (
+        {messages.length === 0 && !thinkingHere ? (
           <div className="zeno-empty">
             <h1>
               How can <span>Zeno</span> help?
@@ -493,7 +807,7 @@ export function AgentSection() {
                     {message.model ? <small>{message.model}</small> : null}
                   </div>
                   <div className="zeno-zeno-body">{renderRich(message.text)}</div>
-                  {message.text && !streaming ? (
+                  {message.text && !(streaming && busyChatId === active.id) ? (
                     <div className="zeno-msg-actions">
                       <button
                         type="button"
@@ -510,7 +824,7 @@ export function AgentSection() {
                 </div>
               ),
             )}
-            {thinking ? (
+            {thinkingHere ? (
               <div className="zeno-msg zeno-msg-zeno">
                 <div className="zeno-zeno-head">
                   <span className="zeno-zeno-name">Zeno</span>
@@ -610,7 +924,7 @@ export function AgentSection() {
                           candidate.id === styleId ? ' zeno-menu-active' : ''
                         }`}
                         onClick={() => {
-                          setStyleId(candidate.id);
+                          patchConversation(active.id, { styleId: candidate.id });
                           setOpenMenu(null);
                         }}
                       >
@@ -638,7 +952,7 @@ export function AgentSection() {
                           candidate.id === modeId ? ' zeno-menu-active' : ''
                         }`}
                         onClick={() => {
-                          setModeId(candidate.id);
+                          patchConversation(active.id, { modeId: candidate.id });
                           setOpenMenu(null);
                         }}
                       >
