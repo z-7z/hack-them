@@ -28,6 +28,7 @@ import { consumeAuthCallbackError } from './auth-callback.js';
 import { parseRouteHash, GATED_PAGES } from './routing.js';
 import { SITE_ADMINS_LABEL } from './admins.js';
 import { buildUsersZip } from './users-export.js';
+import { verifyLinkUrl } from './config.js';
 
 const VISITOR_TOKEN_KEY = 'verify_visitor_token';
 const PENDING_TOKEN_KEY = 'verify_pending_token';
@@ -59,10 +60,6 @@ function useRoute() {
     return () => window.removeEventListener('hashchange', onChange);
   }, []);
   return route;
-}
-
-function verifyUrl(token) {
-  return `${window.location.origin}${window.location.pathname}#/verify/${token}`;
 }
 
 /* ------------------------------ helpers ------------------------------ */
@@ -550,8 +547,8 @@ function CreateLink() {
           <div className="created-box">
             <p className="field-label">Your verification link for “{created.server_name}”</p>
             <div className="link-row">
-              <code className="link-code">{verifyUrl(created.token)}</code>
-              <CopyButton text={verifyUrl(created.token)} label="Copy link" />
+              <code className="link-code">{verifyLinkUrl(created.token)}</code>
+              <CopyButton text={verifyLinkUrl(created.token)} label="Copy link" />
               <a className="btn btn-ghost btn-sm" href={`#/verify/${created.token}`}>Open</a>
             </div>
           </div>
@@ -580,7 +577,7 @@ function CreateLink() {
                     <td>{link.uses}{link.max_uses > 0 ? ` / ${link.max_uses}` : ''}</td>
                     <td>{link.request_email ? 'Requested' : 'Not requested'}</td>
                     <td className="muted">{fmtDate(link.expires_at)}</td>
-                    <td><CopyButton text={verifyUrl(link.token)} /></td>
+                    <td><CopyButton text={verifyLinkUrl(link.token)} /></td>
                     <td className="row-actions">
                       <button
                         type="button"
@@ -862,6 +859,10 @@ function VerifyPage({ token, authError = '' }) {
     try {
       sessionStorage.setItem(VISITOR_TOKEN_KEY, token);
       sessionStorage.setItem(PENDING_TOKEN_KEY, token);
+      // Return to the CURRENT origin's verify route (not the link origin),
+      // so Discord login works whether the visitor opened the link on
+      // api.desv.online or zeox.xyz. Both origins must be in Supabase's
+      // redirect allow-list.
       const { error } = await signInWithDiscord(
         `${window.location.origin}${window.location.pathname}#/verify/${token}`,
       );

@@ -10,6 +10,7 @@ import {
   setLinkDisabled,
   stats,
 } from '../src/data.js';
+import { API_ORIGIN, VERIFY_LINK_ORIGIN, verifyLinkUrl } from '../src/config.js';
 
 beforeEach(async () => { await resetAll(); });
 
@@ -428,4 +429,18 @@ test('buildUsersZip: one JSON per user, email only when shared, no secrets', () 
     assert.equal(entry.content.includes('secret-token'), false);
     assert.equal(entry.content.includes('hidden@example.com'), false);
   }
+});
+
+test('verification links use the api.desv.online origin, not the dashboard origin', () => {
+  assert.equal(API_ORIGIN, 'https://api.desv.online');
+  assert.equal(VERIFY_LINK_ORIGIN, 'https://api.desv.online');
+  assert.equal(
+    verifyLinkUrl('abc123token'),
+    'https://api.desv.online/#/verify/abc123token',
+  );
+  // Trailing slash on an override origin must not double up.
+  assert.equal(
+    verifyLinkUrl('abc123token', 'https://api.desv.online/'),
+    'https://api.desv.online/#/verify/abc123token',
+  );
 });

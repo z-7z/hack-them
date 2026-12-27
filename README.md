@@ -2,8 +2,41 @@
 
 Verification links for Discord servers. **Dashboard**, **Create Link**,
 **All Users**, and the public verify page opened from a created link.
-English-only UI, grey/black/white. There are no bot APIs — this is the
-complete website only.
+English-only UI, grey/black/white. There are no bot APIs yet — this is
+the complete website only.
+
+## Domains
+
+- **Dashboard / landing:** `https://zeox.xyz`
+- **Verification links and future APIs:** `https://api.desv.online`
+  (owner decision: do not rely on zeox for the API). Every generated or
+  copied verification link is `https://api.desv.online/#/verify/<token>`,
+  no matter which origin the dashboard was opened on. The constant lives
+  in `src/config.js` (`API_ORIGIN` / `VERIFY_LINK_ORIGIN`, overridable at
+  build time with `VITE_VERIFY_LINK_ORIGIN`). When bot APIs are built,
+  their base URL is `https://api.desv.online`.
+
+### Make api.desv.online live (owner steps)
+
+Until these steps are done, generated links will not open — the
+zeox.xyz dashboard keeps working either way.
+
+1. **Vercel:** open the same Vercel project that serves `zeox.xyz` →
+   Settings → Domains → add `api.desv.online`.
+2. **DNS:** at the `desv.online` DNS provider, add the record Vercel
+   shows for the subdomain — normally a `CNAME` record, name `api`,
+   value `cname.vercel-dns.com` (use exactly what Vercel displays if it
+   differs). Wait for Vercel to mark the domain valid and issue the SSL
+   certificate.
+3. **Supabase:** Authentication → URL Configuration → Redirect URLs:
+   add `https://api.desv.online/**` and keep `https://zeox.xyz/**`
+   (visitor Discord login returns to whichever origin the link was
+   opened on). Site URL can stay `https://zeox.xyz`.
+4. **Discord:** nothing to change — the Discord app's OAuth2 redirect
+   stays the Supabase callback
+   (`https://<project>.supabase.co/auth/v1/callback`).
+5. Test: create a link in the dashboard, copy it, open it in a private
+   window — it should load the verify page on `api.desv.online`.
 
 ## How it works
 
@@ -67,8 +100,9 @@ In Supabase → Authentication:
 - Enable **Email** sign-ups (owner accounts).
 - Enable **Discord** OAuth (owner login + visitor verification) with your
   Discord application client ID/secret.
-- Add redirect URLs: the deployed origin (e.g. `https://zeox.xyz/**`)
-  and `http://localhost:5173/**` for local development.
+- Add redirect URLs: `https://zeox.xyz/**`,
+  `https://api.desv.online/**` (verification-link origin), and
+  `http://localhost:5173/**` for local development.
 
 ### 3. Environment variables
 
