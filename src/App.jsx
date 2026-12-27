@@ -127,12 +127,7 @@ function Shell({ page, children, onSignOut }) {
     <div className="layout">
       <aside className="sidebar">
         <a className="brand" href="#/">
-          <span className="brand-mark" aria-hidden="true">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
-              <path d="M12 3l7 3v5c0 4.6-3 8.4-7 10-4-1.6-7-5.4-7-10V6l7-3z" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
-              <path d="M9 12l2 2 4-4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-          </span>
+          <BrandMark variant="light" />
           <span className="brand-name">Verify</span>
         </a>
         <nav className="nav">
@@ -171,14 +166,14 @@ function Shell({ page, children, onSignOut }) {
 
 /* ------------------------------ landing ------------------------------ */
 
-function BrandMark() {
+function BrandMark({ variant = 'dark', large = false }) {
   return (
-    <span className="brand-mark" aria-hidden="true">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
-        <path d="M12 3l7 3v5c0 4.6-3 8.4-7 10-4-1.6-7-5.4-7-10V6l7-3z" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
-        <path d="M9 12l2 2 4-4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
-    </span>
+    <img
+      className={large ? 'brand-logo brand-logo-large' : 'brand-logo'}
+      src={variant === 'light' ? '/logo.png' : '/logo-dark.png'}
+      alt=""
+      aria-hidden="true"
+    />
   );
 }
 
@@ -332,7 +327,7 @@ function Landing({ signedIn, authError = '' }) {
       </main>
 
       <footer className="landing-footer">
-        <span className="strong">Verify</span>
+        <span className="footer-brand"><BrandMark variant="dark" /><span className="strong">Verify</span></span>
         <span className="muted">zeox.xyz · Verification links for Discord servers · Open source</span>
         <a className="text-link" href={signedIn ? '#/dashboard' : '#/login'}>{signedIn ? 'Open Dashboard' : 'Sign in'}</a>
       </footer>
@@ -859,12 +854,7 @@ function VerifyPage({ token, authError = '' }) {
     <div className="verify-wrap">
       <div className="verify-card">
         <a className="brand brand-center" href="#/">
-          <span className="brand-mark" aria-hidden="true">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
-              <path d="M12 3l7 3v5c0 4.6-3 8.4-7 10-4-1.6-7-5.4-7-10V6l7-3z" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
-              <path d="M9 12l2 2 4-4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-          </span>
+          <BrandMark variant="dark" large />
           <span className="brand-name dark">Verify</span>
         </a>
 
@@ -1051,12 +1041,7 @@ function OwnerLogin({ authError = '' }) {
     <div className="verify-wrap">
       <div className="verify-card">
         <a className="brand brand-center" href="#/">
-          <span className="brand-mark" aria-hidden="true">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
-              <path d="M12 3l7 3v5c0 4.6-3 8.4-7 10-4-1.6-7-5.4-7-10V6l7-3z" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
-              <path d="M9 12l2 2 4-4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-          </span>
+          <BrandMark variant="dark" large />
           <span className="brand-name dark">Verify</span>
         </a>
         <div className="verify-body">
