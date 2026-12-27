@@ -444,3 +444,226 @@ test('verification links use the api.desv.online origin, not the dashboard origi
     'https://api.desv.online/#/verify/abc123token',
   );
 });
+
+/* ---- Custom Link Site Style ---- */
+import { readFileSync } from 'node:fs';
+import {
+  applyPreset,
+  buildCustomHtmlSrcDoc,
+  CUSTOM_HTML_CSP,
+  CUSTOM_HTML_SANDBOX,
+  DEFAULT_STYLE,
+  EMAIL_ACCESS_TEXT,
+  EMAIL_ACCESS_TITLE,
+  isValidHttpsUrl,
+  MAX_CUSTOM_HTML_BYTES,
+  normalizeHexColor,
+  normalizeStyle,
+  styleCssVars,
+  validateStyle,
+  VISITOR_WARNING,
+} from '../src/link-style.js';
+import { styleStorageError, updateLinkStyle } from '../src/data.js';
+
+test('style validation: hex colors normalized, invalid rejected with clear errors', () => {
+  assert.equal(normalizeHexColor('#ABC'), '#aabbcc');
+  assert.equal(normalizeHexColor('#111113'), '#111113');
+  assert.equal(normalizeHexColor('red'), null);
+  assert.equal(normalizeHexColor('#12345'), null);
+
+  const good = validateStyle({ preset: 'dark', accent: '#FFF', title: '  Hi  ' });
+  assert.equal(good.ok, true);
+  assert.equal(good.style.accent, '#ffffff');
+  assert.equal(good.style.title, 'Hi');
+
+  const bad = validateStyle({ accent: 'blue', preset: 'neon', title: 'x'.repeat(81) });
+  assert.equal(bad.ok, false);
+  assert.match(bad.errors.join(' '), /Accent color must be a hex color/);
+  assert.match(bad.errors.join(' '), /Preset must be/);
+  assert.match(bad.errors.join(' '), /Custom title must be 80/);
+});
+
+test('style URLs are https-only: javascript:/http:/data: rejected', () => {
+  assert.equal(isValidHttpsUrl('https://example.com/logo.png'), true);
+  assert.equal(isValidHttpsUrl('http://example.com/logo.png'), false);
+  assert.equal(isValidHttpsUrl('javascript:alert(1)'), false);
+  assert.equal(isValidHttpsUrl('data:image/png;base64,AAAA'), false);
+  assert.equal(isValidHttpsUrl('//example.com/logo.png'), false);
+  assert.equal(isValidHttpsUrl('https://user:pass@example.com/logo.png'), false);
+
+  const bad = validateStyle({ logo_url: 'javascript:alert(1)', background_image_url: 'http://x.test/a.jpg' });
+  assert.equal(bad.ok, false);
+  assert.match(bad.errors.join(' '), /Logo URL must be an https:\/\/ URL/);
+  assert.match(bad.errors.join(' '), /Background image URL must be an https:\/\/ URL/);
+  // Rendering a stored bad style drops the URLs instead of using them.
+  const rendered = normalizeStyle({ logo_url: 'javascript:alert(1)' });
+  assert.equal(rendered.logo_url, '');
+});
+
+test('custom HTML size cap is 20 KB with a clear error', () => {
+  const atCap = validateStyle({ custom_html: 'a'.repeat(MAX_CUSTOM_HTML_BYTES) });
+  assert.equal(atCap.ok, true);
+  const over = validateStyle({ custom_html: 'a'.repeat(MAX_CUSTOM_HTML_BYTES + 1) });
+  assert.equal(over.ok, false);
+  assert.match(over.errors.join(' '), /too large.*limit is 20 KB/);
+  assert.equal(normalizeStyle({ custom_html: 'a'.repeat(MAX_CUSTOM_HTML_BYTES + 1) }).custom_html, '');
+});
+
+test('custom HTML renders only in a scriptless sandboxed frame with strict CSP', () => {
+  assert.equal(CUSTOM_HTML_SANDBOX, ''); // no allow-scripts / allow-same-origin
+  const doc = buildCustomHtmlSrcDoc('<div>hi</div><script>alert(1)</script>');
+  assert.match(doc, /Content-Security-Policy/);
+  assert.ok(doc.includes(CUSTOM_HTML_CSP));
+  assert.match(CUSTOM_HTML_CSP, /default-src 'none'/);
+  assert.match(CUSTOM_HTML_CSP, /img-src https: data:/);
+  assert.match(CUSTOM_HTML_CSP, /style-src 'unsafe-inline'/);
+  assert.equal(/script-src/.test(CUSTOM_HTML_CSP), false);
+});
+
+test('fixed warning + email-access consent constants', () => {
+  assert.match(VISITOR_WARNING, /Only continue if you trust this server/);
+  assert.match(VISITOR_WARNING, /unknown server/);
+  assert.equal(EMAIL_ACCESS_TITLE, 'Request email access');
+  assert.equal(
+    EMAIL_ACCESS_TEXT,
+    'Visitors are asked for permission before their email is shared with you.',
+  );
+});
+
+test('presets apply colors and keep texts/custom HTML; CSS vars follow style', () => {
+  const styled = applyPreset(
+    { ...DEFAULT_STYLE, title: 'Welcome', custom_html: '<b>x</b>' },
+    'dark',
+  );
+  assert.equal(styled.preset, 'dark');
+  assert.equal(styled.background, '#101012');
+  assert.equal(styled.title, 'Welcome');
+  assert.equal(styled.custom_html, '<b>x</b>');
+  const vars = styleCssVars(styled);
+  assert.equal(vars['--link-background'], '#101012');
+  assert.equal(vars['--link-accent-text'], '#111113'); // white accent -> dark text
+});
+
+test('create + update style round-trip in local fallback', async () => {
+  const style = { ...DEFAULT_STYLE, preset: 'dark', accent: '#abcdef', title: 'Astral verify' };
+  const { ok, link } = await createLink({ server_name: 'Astral', style });
+  assert.equal(ok, true);
+  assert.equal(link.style.accent, '#abcdef');
+  assert.equal((await getLinkByToken(link.token)).style.title, 'Astral verify');
+
+  const updated = await updateLinkStyle(link.id, { ...style, preset: 'light', button_text: 'Verify me' });
+  assert.equal(updated.style.preset, 'light');
+  assert.equal(updated.style.button_text, 'Verify me');
+  assert.equal((await getLinkByToken(link.token)).style.button_text, 'Verify me');
+
+  await assert.rejects(() => updateLinkStyle(link.id, { accent: 'nope' }), /hex color/);
+  const badCreate = await createLink({ server_name: 'X', style: { logo_url: 'javascript:alert(1)' } });
+  assert.equal(badCreate.ok, false);
+  assert.match(badCreate.error, /https/);
+});
+
+test('Supabase create/update payloads include style, owner-scoped', async () => {
+  const calls = [];
+  const row = {
+    id: 'l1', server_name: 'Astral', token: 'tok', request_email: true,
+    expires_at: null, max_uses: null, uses: 0, disabled: false,
+    style: { preset: 'dark' }, created_at: new Date().toISOString(),
+  };
+  const chain = {
+    insert: (payload) => { calls.push(['insert', payload]); return chain; },
+    update: (payload) => { calls.push(['update', payload]); return chain; },
+    eq: (col, val) => { calls.push(['eq', col, val]); return chain; },
+    select: () => chain,
+    single: async () => ({ data: row, error: null }),
+    maybeSingle: async () => ({ data: row, error: null }),
+  };
+  __setSupabaseClientForTests({
+    auth: { getSession: async () => ({ data: { session: { user: { id: 'owner-1' } } }, error: null }) },
+    from: () => chain,
+    rpc: async () => ({ data: [row], error: null }),
+  });
+  try {
+    const created = await createLink({
+      server_name: 'Astral',
+      style: { ...DEFAULT_STYLE, preset: 'dark', title: 'Hi' },
+    });
+    assert.equal(created.ok, true);
+    const insert = calls.find(([kind]) => kind === 'insert')[1];
+    assert.equal(insert.style.preset, 'dark');
+    assert.equal(insert.style.title, 'Hi');
+    assert.equal(insert.request_email, true); // defaults ON
+
+    await updateLinkStyle('l1', { ...DEFAULT_STYLE, preset: 'light' });
+    const update = calls.find(([kind]) => kind === 'update')[1];
+    assert.equal(update.style.preset, 'light');
+    assert.deepEqual(
+      calls.filter(([kind]) => kind === 'eq'),
+      [['eq', 'id', 'l1'], ['eq', 'owner_id', 'owner-1']],
+    );
+  } finally {
+    __setSupabaseClientForTests(null);
+  }
+});
+
+test('missing style column surfaces an Arena AI migration error, never silent', async () => {
+  const message = styleStorageError(
+    new Error("Could not find the 'style' column of 'verify_links' in the schema cache"),
+  );
+  assert.match(message, /Arena AI must apply/);
+  assert.match(message, /verify_links\.style/);
+  assert.equal(styleStorageError(new Error('permission denied')), 'permission denied');
+
+  const chain = {
+    insert: () => chain,
+    select: () => chain,
+    single: async () => ({
+      data: null,
+      error: new Error("Could not find the 'style' column of 'verify_links' in the schema cache"),
+    }),
+  };
+  __setSupabaseClientForTests({
+    auth: { getSession: async () => ({ data: { session: { user: { id: 'owner-1' } } }, error: null }) },
+    from: () => chain,
+    rpc: async () => ({ data: null, error: null }),
+  });
+  try {
+    const created = await createLink({ server_name: 'Astral', style: DEFAULT_STYLE });
+    assert.equal(created.ok, false);
+    assert.match(created.error, /Arena AI must apply/);
+  } finally {
+    __setSupabaseClientForTests(null);
+  }
+});
+
+test('migration adds style jsonb and get_verify_link returns it', () => {
+  const sql = readFileSync(
+    new URL('../supabase/migrations/20261227222633_verify.sql', import.meta.url),
+    'utf8',
+  );
+  assert.match(sql, /add column if not exists style jsonb not null default '\{\}'::jsonb/);
+  assert.match(sql, /drop function if exists public\.get_verify_link\(text\)/);
+  assert.match(sql, /style jsonb,/);
+  assert.match(sql, /coalesce\(l\.style, '\{\}'::jsonb\)/);
+  // Request email access defaults ON; email stored only on Agree.
+  assert.match(sql, /alter column request_email set default true/);
+  assert.match(sql, /case when v_agreed then v_email else null end/);
+});
+
+test('email access defaults ON, but no sharing without Agree', async () => {
+  const { link } = await createLink({ server_name: 'Astral' });
+  assert.equal(link.request_email, true);
+  const declined = await registerVerification({
+    token: link.token, name: 'Guest', email: 'guest@example.com', ip: '203.0.113.9', consent: 'declined',
+  });
+  assert.equal(declined.ok, true);
+  assert.equal(declined.user.email, null);
+  assert.equal(declined.user.email_shared, false);
+
+  const off = (await createLink({ server_name: 'Quiet', request_email: false })).link;
+  assert.equal(off.request_email, false);
+  const straight = await registerVerification({
+    token: off.token, name: 'Guest', email: 'guest2@example.com', ip: '203.0.113.10', consent: 'not_requested',
+  });
+  assert.equal(straight.ok, true);
+  assert.equal(straight.user.email, null);
+});

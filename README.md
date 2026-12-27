@@ -44,16 +44,18 @@ zeox.xyz dashboard keeps working either way.
   All Users require an owner account (email + password, or Discord).
   Each owner only ever sees their own links and users (Row Level Security,
   `owner_id = auth.uid()`).
-- The owner creates a link for a server (expiry, max uses, optional
-  "Request email access"). Links are stored in Supabase — never in the
-  browser.
+- The owner creates a link for a server (expiry, max uses, and
+  "Request email access" — **on by default**, the owner can turn it off
+  per link). Links are stored in Supabase — never in the browser.
 - A visitor opens `#/verify/<token>` and registers with name + email, or
   with **Continue with Discord** (captures Discord ID, username, avatar,
   email). A visitor Discord session is signed out automatically after a
   successful verification, so it can never replace the owner's session.
   If a session already exists in that browser, the page warns instead of
   silently replacing it.
-- If the link requests email access, the visitor sees a consent screen:
+- Consent is never removed and email is never auto-shared: if the link
+  requests email access (the default), the visitor must press **Agree**
+  or **Disagree** on the fixed consent screen before anything is stored:
   *"The owner of server "…" wants access to your email address. Your email
   and IP address will be visible to the server owner for verification and
   anti-abuse purposes."* — **Agree** stores the email + IP and shows them
@@ -63,6 +65,22 @@ zeox.xyz dashboard keeps working either way.
 - Duplicate IPs are flagged in All Users; expired, disabled, or exhausted
   links show a clear error. Every storage/auth error is shown in the UI
   with the real message — nothing fails silently into an empty list.
+- **Custom Link Site Style** (public beta): each link has its own
+  verify-page style, edited in Create Link or later via **Customize**
+  on Dashboard / Create Link, with live preview — presets
+  (Default/Dark/Light), accent/background/card/text colors (validated
+  hex), logo + background image URLs (https only), custom title,
+  description, button text, and custom HTML/CSS (max 20 KB). Custom
+  HTML is decorative only: it renders inside a sandboxed iframe
+  (`sandbox=""`, no scripts) with a strict CSP, below a **fixed visitor
+  warning** ("Only continue if you trust this server. Never enter your
+  details on a verification link from an unknown server.") and outside
+  the fixed sign-in/consent card, so custom code cannot hide, overlay,
+  or replace them. An AI agent that scans custom code is planned; until
+  then the sandbox is the boundary. Style is stored as
+  `verify_links.style` (jsonb); if that column is missing in
+  production, saving shows a clear error instead of silently dropping
+  the style.
 - Every signed-in owner gets a **Download Users** button on All Users.
   It downloads `Users.zip` with one `<name>.json` file per user who
   registered through that owner's links (email included only when the
@@ -87,7 +105,10 @@ Editor (or `supabase db push`). It is idempotent and creates:
   (one verification per email hash / Discord ID per link)
 - RLS policies: owners manage only their own links; owners read only
   their own users; visitors cannot write tables directly
+- `verify_links.style` jsonb column for Custom Link Site Style
 - `get_verify_link(p_token)` — public link lookup for the verify page
+  (returns `style` too; the migration drops/recreates the function
+  because its return type changed)
 - `submit_verification(p_token, p_name, p_discord_id, p_email, p_consent, p_ip)`
   — security-definer RPC that validates the link (exists / not disabled /
   not expired / under max uses) under a row lock, rejects duplicates,
@@ -103,6 +124,33 @@ In Supabase → Authentication:
 - Add redirect URLs: `https://zeox.xyz/**`,
   `https://api.desv.online/**` (verification-link origin), and
   `http://localhost:5173/**` for local development.
+
+### Arena AI: apply the style migration + redirect (owner instruction)
+
+Supabase changes are applied by Arena AI, not Muse. Give Arena AI
+exactly this prompt:
+
+```text
+In my Supabase project used by the Verify website (zeox.xyz /
+api.desv.online), do exactly these two things and change nothing else:
+
+1. Run the full contents of supabase/migrations/20261227222633_verify.sql
+   from the z-7z/Website repo (main branch) in the SQL Editor. It is
+   idempotent. It must add the verify_links.style jsonb column and
+   recreate get_verify_link(p_token) so it also returns style.
+   Confirm back: the style column exists and get_verify_link returns it.
+
+2. Authentication -> URL Configuration -> Redirect URLs: add
+   https://api.desv.online/** and keep https://zeox.xyz/**.
+   Do not change the Site URL unless it is empty.
+   Confirm back the full redirect URL list.
+```
+
+Until step 1 is applied, creating/saving a link style in production
+shows: "Custom Link Style storage is not ready in the database yet.
+Arena AI must apply supabase/migrations/20261227222633_verify.sql …"
+Nothing is silently dropped and there is no localStorage fallback in
+production.
 
 ### 3. Environment variables
 
@@ -126,7 +174,7 @@ frontend variables, or any committed file.
 ```bash
 npm install
 npm run dev     # localStorage fallback if no Supabase env is set
-npm test        # data-layer + production-mode tests (11)
+npm test        # data-layer, style, consent, export tests (37)
 npm run build   # production build into dist/
 ```
 
@@ -138,7 +186,8 @@ included.
 ## Owner test checklist
 
 1. Open the site in a private window → owner login is required.
-2. Sign in, create a link with "Request email access" on.
+2. Sign in, create a link ("Request email access" is on by default;
+   customize its style in the same form, or later via Customize).
 3. Open the link in a second browser/private window, register, press
    **Agree**.
 4. Back in the owner session, **All Users** shows the user with email + IP.

@@ -20,6 +20,9 @@ create table if not exists public.verify_links (
   max_uses integer,
   uses integer not null default 0,
   disabled boolean not null default false,
+  -- Custom Link Site Style (colors, logo/background URLs, texts,
+  -- sandboxed custom HTML/CSS). Validated in src/link-style.js.
+  style jsonb not null default '{}'::jsonb,
   created_at timestamptz not null default now()
 );
 
@@ -48,6 +51,11 @@ alter table public.verify_links add column if not exists max_uses integer;
 alter table public.verify_links add column if not exists uses integer not null default 0;
 alter table public.verify_links add column if not exists disabled boolean not null default false;
 alter table public.verify_links add column if not exists created_at timestamptz not null default now();
+alter table public.verify_links add column if not exists style jsonb not null default '{}'::jsonb;
+-- Request email access defaults ON for new links (the owner can turn
+-- it off per link). The email is still only stored/shared after the
+-- visitor presses Agree on the consent screen (see submit_verification).
+alter table public.verify_links alter column request_email set default true;
 
 alter table public.verify_users add column if not exists link_id uuid references public.verify_links (id) on delete cascade;
 alter table public.verify_users add column if not exists owner_id uuid references auth.users (id) on delete cascade;
@@ -113,7 +121,10 @@ grant select, delete on public.verify_users to authenticated;
 
 -- ------------------------------------------------------------------ RPCs
 -- Public link lookup for the verify page (no owner data exposed).
-create or replace function public.get_verify_link(p_token text)
+-- Drop first: the return type gained `style`, and create-or-replace
+-- cannot change a function's return type. Idempotent.
+drop function if exists public.get_verify_link(text);
+create function public.get_verify_link(p_token text)
 returns table (
   id uuid,
   server_name text,
@@ -123,6 +134,7 @@ returns table (
   max_uses integer,
   uses integer,
   disabled boolean,
+  style jsonb,
   created_at timestamptz
 )
 language sql
@@ -131,7 +143,7 @@ set search_path = public
 stable
 as $$
   select l.id, l.server_name, l.token, l.request_email, l.expires_at,
-         l.max_uses, l.uses, l.disabled, l.created_at
+         l.max_uses, l.uses, l.disabled, coalesce(l.style, '{}'::jsonb), l.created_at
   from public.verify_links l
   where l.token = p_token;
 $$;

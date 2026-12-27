@@ -12,7 +12,8 @@
 //
 // Record shapes kept compatible with the previous localStorage MVP:
 //   verify_links: id, server_name, token, request_email, expires_at,
-//                 max_uses, uses, disabled, created_at
+//                 max_uses, uses, disabled, created_at, style (jsonb,
+//                 Custom Link Site Style — see src/link-style.js)
 //   verify_users: id, link_token, server_name, name, discord_id, email,
 //                 email_shared, consent, ip, verified_at (+ email_hash)
 //
@@ -27,6 +28,7 @@ import {
   isLocalFallbackAllowed,
   SUPABASE_CONFIG_ERROR,
 } from './supabase.js';
+import { normalizeStyle, validateStyle } from './link-style.js';
 
 // Test hooks (tests/data.test.mjs): inject a mock client and/or force
 // production mode to cover the no-config and error-propagation paths.
@@ -273,6 +275,7 @@ function mapLinkRow(row) {
     uses: row.uses ?? 0,
     disabled: Boolean(row.disabled),
     request_email: Boolean(row.request_email),
+    style: normalizeStyle(row.style),
   };
 }
 
@@ -333,6 +336,24 @@ function codeForRpcMessage(message) {
 
 /* ------------------------------- Links ------------------------------- */
 
+// If the production database has not had the style migration applied yet,
+// say so plainly (Arena AI applies Supabase changes) instead of silently
+// dropping the owner's custom style or falling back to localStorage.
+export function styleStorageError(error) {
+  const message = String(error?.message || error || '');
+  const missingColumn =
+    /style/i.test(message) &&
+    /(column|schema cache|PGRST204|does not exist)/i.test(message);
+  if (!missingColumn) return message;
+  return (
+    'Custom Link Style storage is not ready in the database yet. ' +
+    'Arena AI must apply supabase/migrations/20261227222633_verify.sql ' +
+    '(adds verify_links.style) in Supabase, then try again. ' +
+    `Database said: ${message}`
+  );
+}
+
+
 export async function listLinks() {
   assertUsable();
   if (useSupabase()) {
@@ -348,10 +369,12 @@ export async function listLinks() {
   return readLocal(LINKS_KEY).sort((a, b) => b.created_at.localeCompare(a.created_at));
 }
 
-export async function createLink({ server_name, expires_in_hours = 168, max_uses = 0, request_email = true }) {
+export async function createLink({ server_name, expires_in_hours = 168, max_uses = 0, request_email = true, style = undefined }) {
   try { assertUsable(); } catch (e) { return { ok: false, error: e.message }; }
   const name = String(server_name || '').trim();
   if (!name) return { ok: false, error: 'Server name is required.' };
+  const checkedStyle = validateStyle(style);
+  if (!checkedStyle.ok) return { ok: false, error: checkedStyle.errors.join(' ') };
   const hours = Number(expires_in_hours);
   const maxUses = Math.max(0, Number(max_uses) || 0); // 0 = unlimited
   const expiresAt = hours !== 0 ? new Date(Date.now() + hours * 3600_000).toISOString() : null;
@@ -368,10 +391,11 @@ export async function createLink({ server_name, expires_in_hours = 168, max_uses
         request_email: Boolean(request_email),
         expires_at: expiresAt,
         max_uses: maxUses > 0 ? maxUses : null,
+        style: checkedStyle.style,
       })
       .select()
       .single();
-    if (error) return { ok: false, error: error.message };
+    if (error) return { ok: false, error: styleStorageError(error) };
     return { ok: true, link: mapLinkRow(data) };
   }
 
@@ -384,6 +408,7 @@ export async function createLink({ server_name, expires_in_hours = 168, max_uses
     max_uses: maxUses,
     uses: 0,
     disabled: false,
+    style: checkedStyle.style,
     created_at: new Date().toISOString(),
   };
   const links = readLocal(LINKS_KEY);
@@ -423,6 +448,33 @@ export async function setLinkDisabled(id, disabled) {
   );
   writeLocal(LINKS_KEY, links);
   return links.find((l) => l.id === id) || null;
+}
+
+/** Save a link's Custom Link Site Style (owner-scoped, RLS-enforced). */
+export async function updateLinkStyle(id, style) {
+  assertUsable();
+  const checkedStyle = validateStyle(style);
+  if (!checkedStyle.ok) throw new Error(checkedStyle.errors.join(' '));
+  if (useSupabase()) {
+    const ownerId = await requireOwnerId();
+    const { data, error } = await db()
+      .from('verify_links')
+      .update({ style: checkedStyle.style })
+      .eq('id', id)
+      .eq('owner_id', ownerId)
+      .select()
+      .maybeSingle();
+    if (error) throw new Error(styleStorageError(error));
+    if (!data) throw new Error('Link not found, or it does not belong to your account.');
+    return mapLinkRow(data);
+  }
+  const links = readLocal(LINKS_KEY).map((l) =>
+    l.id === id ? { ...l, style: checkedStyle.style } : l,
+  );
+  writeLocal(LINKS_KEY, links);
+  const updated = links.find((l) => l.id === id) || null;
+  if (!updated) throw new Error('Link not found.');
+  return mapLinkRow(updated);
 }
 
 export async function deleteLink(id) {

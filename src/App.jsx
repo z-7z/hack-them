@@ -18,7 +18,21 @@ import {
   signUpOwnerEmail,
   stats,
   subscribeOwnerAuth,
+  updateLinkStyle,
 } from './data.js';
+import {
+  applyPreset,
+  buildCustomHtmlSrcDoc,
+  CUSTOM_HTML_SANDBOX,
+  DEFAULT_STYLE,
+  EMAIL_ACCESS_TEXT,
+  EMAIL_ACCESS_TITLE,
+  normalizeStyle,
+  STYLE_PRESETS,
+  styleCssVars,
+  validateStyle,
+  VISITOR_WARNING,
+} from './link-style.js';
 import {
   isSupabaseConfigured,
   needsSupabaseConfig,
@@ -278,6 +292,10 @@ function Landing({ signedIn, authError = '' }) {
               <p>Every verified member in one table, with IP address, consent status, and a duplicate-IP flag.</p>
             </div>
             <div className="feature">
+              <h3>Custom Link Style</h3>
+              <p>Colors, logo, background, custom texts, and sandboxed HTML/CSS per link — with a fixed visitor warning that custom code cannot hide.</p>
+            </div>
+            <div className="feature">
               <h3>Discord and email sign-in</h3>
               <p>Owners and visitors sign in with Discord or email. The dashboard stays behind owner login.</p>
             </div>
@@ -340,13 +358,15 @@ function Landing({ signedIn, authError = '' }) {
 
 function Dashboard() {
   const [s, setS] = useState(null);
+  const [links, setLinks] = useState([]);
+  const [customizing, setCustomizing] = useState(null);
   const [error, setError] = useState('');
   const [reload, setReload] = useState(0);
   useEffect(() => {
     let mounted = true;
     setError('');
-    stats()
-      .then((v) => { if (mounted) setS(v); })
+    Promise.all([stats(), listLinks()])
+      .then(([v, rows]) => { if (mounted) { setS(v); setLinks(rows); } })
       .catch((e) => {
         if (mounted) setError(e?.message || 'Could not load the dashboard.');
       });
@@ -392,6 +412,50 @@ function Dashboard() {
 
       <section className="panel">
         <div className="panel-head">
+          <h2>Your links</h2>
+          <a className="text-link" href="#/create">Create Link</a>
+        </div>
+        {links.length === 0 ? (
+          <div className="empty">
+            <p className="muted">No links yet. Create one to customize its style.</p>
+          </div>
+        ) : (
+          <div className="table-wrap">
+            <table className="table">
+              <thead>
+                <tr><th>Server</th><th>Status</th><th>Uses</th><th>Email access</th><th>Link</th><th /></tr>
+              </thead>
+              <tbody>
+                {links.map((link) => (
+                  <tr key={link.id}>
+                    <td className="strong">{link.server_name}</td>
+                    <td><StatusPill status={linkStatus(link)} /></td>
+                    <td>{link.uses}{link.max_uses > 0 ? ` / ${link.max_uses}` : ''}</td>
+                    <td>{link.request_email ? 'Requested' : 'Not requested'}</td>
+                    <td><CopyButton text={verifyLinkUrl(link.token)} /></td>
+                    <td className="row-actions">
+                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => setCustomizing(link)}>
+                        Customize
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      {customizing && (
+        <CustomizeLinkModal
+          link={customizing}
+          onClose={() => setCustomizing(null)}
+          onSaved={async () => { setLinks(await listLinks()); }}
+        />
+      )}
+
+      <section className="panel">
+        <div className="panel-head">
           <h2>Recent verifications</h2>
           <a className="text-link" href="#/users">View all users</a>
         </div>
@@ -426,6 +490,226 @@ function Dashboard() {
   );
 }
 
+
+/* ------------------------- custom link style ------------------------- */
+
+function CustomHtmlFrame({ html, className = 'custom-html-frame' }) {
+  if (!html || !html.trim()) return null;
+  return (
+    <iframe
+      className={className}
+      title="Custom link decoration"
+      sandbox={CUSTOM_HTML_SANDBOX}
+      srcDoc={buildCustomHtmlSrcDoc(html)}
+      referrerPolicy="no-referrer"
+      loading="lazy"
+    />
+  );
+}
+
+function VisitorWarning() {
+  return (
+    <p className="visitor-warning" role="note">
+      <strong>Warning:</strong> {VISITOR_WARNING}
+    </p>
+  );
+}
+
+function StylePreview({ style, serverName, requestEmail }) {
+  const checked = validateStyle(style);
+  const preview = checked.style;
+  return (
+    <div
+      className="style-preview verify-themed"
+      style={{
+        ...styleCssVars(preview),
+        backgroundColor: preview.background,
+        backgroundImage: preview.background_image_url ? `url(${preview.background_image_url})` : undefined,
+      }}
+    >
+      <VisitorWarning />
+      <CustomHtmlFrame html={preview.custom_html} className="custom-html-frame preview-frame" />
+      <div className="style-preview-card">
+        {preview.logo_url ? (
+          <img className="verify-logo" src={preview.logo_url} alt="" />
+        ) : (
+          <BrandMark variant={preview.preset === 'dark' ? 'light' : 'dark'} large />
+        )}
+        <h3>{preview.title || `Verify for ${serverName || 'your server'}`}</h3>
+        <p className="muted">{preview.description || 'Register below to complete your verification.'}</p>
+        {requestEmail ? (
+          <div className="preview-consent">
+            <strong>{EMAIL_ACCESS_TITLE}</strong>
+            <span>{EMAIL_ACCESS_TEXT}</span>
+            <span className="preview-consent-actions">
+              <span className="btn btn-primary btn-sm">Agree</span>
+              <span className="btn btn-secondary btn-sm">Disagree</span>
+            </span>
+          </div>
+        ) : (
+          <p className="muted small">Email access is off for this link: no consent screen, and the email stays “Not shared”.</p>
+        )}
+        <span className="btn btn-primary btn-block">{preview.button_text || 'Continue'}</span>
+      </div>
+    </div>
+  );
+}
+
+const COLOR_FIELDS_UI = [
+  ['accent', 'Accent color'],
+  ['background', 'Background color'],
+  ['card', 'Card color'],
+  ['text', 'Text color'],
+];
+
+function StyleEditor({ style, onChange, serverName, requestEmail }) {
+  const checked = validateStyle(style);
+  const set = (field, value) => onChange({ ...style, [field]: value });
+  return (
+    <div className="style-editor">
+      <div className="style-editor-fields">
+        <div className="field">
+          <span className="field-label">Preset</span>
+          <div className="preset-row" role="group" aria-label="Style preset">
+            {Object.entries(STYLE_PRESETS).map(([key, preset]) => (
+              <button
+                key={key}
+                type="button"
+                className={style.preset === key ? 'btn btn-primary btn-sm' : 'btn btn-ghost btn-sm'}
+                onClick={() => onChange(applyPreset(style, key))}
+              >
+                {preset.label}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="form-row">
+          {COLOR_FIELDS_UI.map(([field, label]) => (
+            <label className="field" key={field}>
+              <span className="field-label">{label}</span>
+              <span className="color-row">
+                <input
+                  type="color"
+                  className="color-input"
+                  value={/^#[0-9a-f]{6}$/i.test(style[field] || '') ? style[field] : '#111113'}
+                  onChange={(e) => set(field, e.target.value)}
+                  aria-label={label}
+                />
+                <input
+                  className="input mono"
+                  value={style[field] || ''}
+                  onChange={(e) => set(field, e.target.value)}
+                  placeholder="#111113"
+                  maxLength={7}
+                  spellCheck={false}
+                />
+              </span>
+            </label>
+          ))}
+        </div>
+        <div className="form-row">
+          <label className="field">
+            <span className="field-label">Logo URL <span className="muted">(https only)</span></span>
+            <input className="input" value={style.logo_url} onChange={(e) => set('logo_url', e.target.value)} placeholder="https://example.com/logo.png" inputMode="url" />
+          </label>
+          <label className="field">
+            <span className="field-label">Background image URL <span className="muted">(https only)</span></span>
+            <input className="input" value={style.background_image_url} onChange={(e) => set('background_image_url', e.target.value)} placeholder="https://example.com/background.jpg" inputMode="url" />
+          </label>
+        </div>
+        <div className="form-row">
+          <label className="field">
+            <span className="field-label">Custom title</span>
+            <input className="input" value={style.title} onChange={(e) => set('title', e.target.value)} placeholder="Verify for my server" maxLength={80} />
+          </label>
+          <label className="field">
+            <span className="field-label">Button text</span>
+            <input className="input" value={style.button_text} onChange={(e) => set('button_text', e.target.value)} placeholder="Continue" maxLength={40} />
+          </label>
+        </div>
+        <label className="field">
+          <span className="field-label">Description</span>
+          <input className="input" value={style.description} onChange={(e) => set('description', e.target.value)} placeholder="Register below to complete your verification." maxLength={240} />
+        </label>
+        <label className="field">
+          <span className="field-label">Custom HTML/CSS <span className="muted">(decorative only, sandboxed, max 20 KB)</span></span>
+          <textarea
+            className="input code-input"
+            value={style.custom_html}
+            onChange={(e) => set('custom_html', e.target.value)}
+            placeholder={'<div style="text-align:center;padding:16px">Welcome to our server</div>'}
+            rows={6}
+            spellCheck={false}
+          />
+          <span className="muted small">
+            Runs in a sandboxed frame with no scripts. It cannot hide the visitor
+            warning or the sign-in / consent card.
+          </span>
+        </label>
+        {!checked.ok && (
+          <p className="alert alert-error">{checked.errors.join(' ')}</p>
+        )}
+      </div>
+      <div className="style-preview-wrap">
+        <p className="field-label">Live preview</p>
+        <StylePreview style={style} serverName={serverName} requestEmail={requestEmail} />
+      </div>
+    </div>
+  );
+}
+
+function CustomizeLinkModal({ link, onClose, onSaved }) {
+  const [style, setStyle] = useState(() => normalizeStyle(link.style));
+  const [error, setError] = useState('');
+  const [saved, setSaved] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  const save = async () => {
+    setError('');
+    setSaved(false);
+    const checked = validateStyle(style);
+    if (!checked.ok) {
+      setError(checked.errors.join(' '));
+      return;
+    }
+    setBusy(true);
+    try {
+      const updated = await updateLinkStyle(link.id, checked.style);
+      setSaved(true);
+      if (onSaved) await onSaved(updated);
+    } catch (e) {
+      setError(e?.message || 'Could not save this style.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div className="modal modal-wide" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Custom Link Style">
+        <div className="panel-head">
+          <h2>Custom Link Style — {link.server_name}</h2>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>Close</button>
+        </div>
+        <StyleEditor
+          style={style}
+          onChange={setStyle}
+          serverName={link.server_name}
+          requestEmail={link.request_email}
+        />
+        {error && <p className="alert alert-error">{error}</p>}
+        {saved && <p className="alert">Style saved. Visitors opening this link will see it now.</p>}
+        <div className="modal-actions">
+          <button type="button" className="btn btn-primary" disabled={busy} onClick={save}>
+            {busy ? 'Saving…' : 'Save style'}
+          </button>
+          <button type="button" className="btn btn-ghost" onClick={onClose}>Done</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /* ---------------------------- create link ---------------------------- */
 
 const EXPIRY_OPTIONS = [
@@ -441,7 +725,12 @@ function CreateLink() {
   const [serverName, setServerName] = useState('');
   const [expiry, setExpiry] = useState(168);
   const [maxUses, setMaxUses] = useState('');
+  // Request email access defaults ON (owner can turn it off per link).
+  // The email is still never shared/stored without the visitor pressing
+  // Agree on the fixed consent screen; Disagree keeps it "Not shared".
   const [requestEmail, setRequestEmail] = useState(true);
+  const [style, setStyle] = useState(() => ({ ...DEFAULT_STYLE }));
+  const [customizing, setCustomizing] = useState(null);
   const [created, setCreated] = useState(null);
   const [error, setError] = useState('');
   const [listError, setListError] = useState('');
@@ -463,11 +752,17 @@ function CreateLink() {
   const submit = async (e) => {
     e.preventDefault();
     setError('');
+    const checkedStyle = validateStyle(style);
+    if (!checkedStyle.ok) {
+      setError(checkedStyle.errors.join(' '));
+      return;
+    }
     const result = await createLink({
       server_name: serverName,
       expires_in_hours: expiry,
       max_uses: maxUses === '' ? 0 : Number(maxUses),
       request_email: requestEmail,
+      style: checkedStyle.style,
     });
     if (!result.ok) {
       setError(result.error);
@@ -525,7 +820,7 @@ function CreateLink() {
           <label className="toggle-row">
             <span>
               <span className="field-label">Request email access</span>
-              <span className="muted block">Visitors are asked for permission before their email is shared with you.</span>
+              <span className="muted block">{EMAIL_ACCESS_TEXT} On by default — you can turn it off for this link. The email is only shared if the visitor presses Agree.</span>
             </span>
             <button
               type="button"
@@ -537,6 +832,19 @@ function CreateLink() {
               <span className="toggle-knob" />
             </button>
           </label>
+          <div className="style-section">
+            <h2>Custom Link Style</h2>
+            <p className="muted">
+              Customize how this link’s verification page looks. The visitor
+              warning and consent card stay fixed and cannot be hidden.
+            </p>
+            <StyleEditor
+              style={style}
+              onChange={setStyle}
+              serverName={serverName}
+              requestEmail={requestEmail}
+            />
+          </div>
           {error && <p className="alert alert-error">{error}</p>}
           <div>
             <button type="submit" className="btn btn-primary">Create link</button>
@@ -582,6 +890,13 @@ function CreateLink() {
                       <button
                         type="button"
                         className="btn btn-ghost btn-sm"
+                        onClick={() => setCustomizing(link)}
+                      >
+                        Customize
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
                         onClick={async () => {
                           setError('');
                           try { await setLinkDisabled(link.id, !link.disabled); await refresh(); }
@@ -610,6 +925,14 @@ function CreateLink() {
           </div>
         )}
       </section>
+
+      {customizing && (
+        <CustomizeLinkModal
+          link={customizing}
+          onClose={() => setCustomizing(null)}
+          onSaved={refresh}
+        />
+      )}
     </>
   );
 }
@@ -906,11 +1229,29 @@ function VerifyPage({ token, authError = '' }) {
     else finish('not_requested');
   };
 
+  const pageStyle = normalizeStyle(link?.style);
+  const themed = Boolean(link);
   return (
-    <div className="verify-wrap">
+    <div
+      className={themed ? 'verify-wrap verify-themed' : 'verify-wrap'}
+      style={themed ? {
+        ...styleCssVars(pageStyle),
+        backgroundColor: pageStyle.background,
+        backgroundImage: pageStyle.background_image_url
+          ? `url(${pageStyle.background_image_url})`
+          : undefined,
+      } : undefined}
+    >
+      {/* Fixed warning: outside the custom HTML frame, always visible. */}
+      <VisitorWarning />
+      {themed && <CustomHtmlFrame html={pageStyle.custom_html} />}
       <div className="verify-card">
         <a className="brand brand-center" href="#/">
-          <BrandMark variant="dark" large />
+          {themed && pageStyle.logo_url ? (
+            <img className="verify-logo" src={pageStyle.logo_url} alt="" />
+          ) : (
+            <BrandMark variant={themed && pageStyle.preset === 'dark' ? 'light' : 'dark'} large />
+          )}
           <span className="brand-name dark">Verify</span>
         </a>
 
@@ -950,7 +1291,8 @@ function VerifyPage({ token, authError = '' }) {
           </div>
         ) : step === 'consent' ? (
           <div className="verify-body">
-            <h1>Email access request</h1>
+            <h1>{EMAIL_ACCESS_TITLE}</h1>
+            <p className="muted">{EMAIL_ACCESS_TEXT}</p>
             <p className="consent-text">
               The owner of server <strong>“{link.server_name}”</strong> wants access to your email address.
               Your email and IP address will be visible to the server owner for verification and anti-abuse purposes.
@@ -970,8 +1312,8 @@ function VerifyPage({ token, authError = '' }) {
           </div>
         ) : (
           <div className="verify-body">
-            <h1>Verify for {link.server_name}</h1>
-            <p className="muted">Register below to complete your verification.</p>
+            <h1>{pageStyle.title || `Verify for ${link.server_name}`}</h1>
+            <p className="muted">{pageStyle.description || 'Register below to complete your verification.'}</p>
 
             {sessionKind === 'existing' ? (
               <>
@@ -1023,7 +1365,7 @@ function VerifyPage({ token, authError = '' }) {
               </label>
               {error && <p className="alert alert-error">{error}</p>}
               <button type="submit" className="btn btn-primary btn-block" disabled={busy}>
-                {busy ? 'Verifying…' : 'Continue'}
+                {busy ? 'Verifying…' : pageStyle.button_text || 'Continue'}
               </button>
             </form>
           </div>
