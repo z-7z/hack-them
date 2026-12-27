@@ -118,6 +118,19 @@ p { margin: 0; }
   flex-wrap: wrap;
 }
 .page-head .muted { margin-top: 4px; }
+.page-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.download-users {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.download-error { margin-bottom: 14px; }
 
 .stat-grid {
   display: grid;

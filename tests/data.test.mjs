@@ -287,3 +287,145 @@ test('app pages keep their routes and stay login-gated', () => {
 test('verify links still parse with their token', () => {
   assert.deepEqual(parseRouteHash('#/verify/AbC123xYz'), { page: 'verify', token: 'AbC123xYz' });
 });
+
+/* ---- site admins credit + Download Users ZIP export ---- */
+import { SITE_ADMINS, SITE_ADMINS_LABEL } from '../src/admins.js';
+import { crc32, createZip } from '../src/zip.js';
+import {
+  buildUsersZip,
+  publicUserRecord,
+  sanitizeFileBaseName,
+  userJsonFileNames,
+} from '../src/users-export.js';
+
+test('site admins are the footer credit list, not a feature gate', () => {
+  assert.deepEqual(SITE_ADMINS, ['hash.lua', 'mrd.dev', 'uyk2']);
+  assert.equal(SITE_ADMINS_LABEL, 'Site admins: hash.lua \u00b7 mrd.dev \u00b7 uyk2');
+});
+
+test('listUsers stays owner-scoped for every signed-in owner', async () => {
+  const eqCalls = [];
+  const chain = {
+    select: () => chain,
+    eq: (col, val) => { eqCalls.push([col, val]); return chain; },
+    order: () => Promise.resolve({ data: [], error: null }),
+  };
+  const clientFor = (user) => ({
+    auth: { getSession: async () => ({ data: { session: { user } }, error: null }) },
+    from: () => chain,
+    rpc: async () => ({ data: null, error: null }),
+  });
+  try {
+    // Even a site admin downloads only their own links' users.
+    __setSupabaseClientForTests(clientFor({ id: 'admin-1', user_metadata: { user_name: 'mrd.dev' } }));
+    await listUsers();
+    assert.deepEqual(eqCalls, [['owner_id', 'admin-1']]);
+
+    __setSupabaseClientForTests(clientFor({ id: 'owner-1', user_metadata: { user_name: 'someone' } }));
+    await listUsers();
+    assert.deepEqual(eqCalls, [['owner_id', 'admin-1'], ['owner_id', 'owner-1']]);
+  } finally {
+    __setSupabaseClientForTests(null);
+  }
+});
+
+test('user JSON filenames are sanitized, deduped, with fallbacks', () => {
+  assert.equal(sanitizeFileBaseName('a/b\\c:d*e?f"g<h>i|j'), 'a-b-c-d-e-f-g-h-i-j');
+  assert.equal(sanitizeFileBaseName('  spaced   name  '), 'spaced name');
+  assert.equal(sanitizeFileBaseName('...'), '');
+  assert.equal(sanitizeFileBaseName('CON'), 'CON_');
+  assert.deepEqual(
+    userJsonFileNames([
+      { name: 'Ahmed', id: '1' },
+      { name: 'ahmed', id: '2' },
+      { name: 'Ahmed', id: '3' },
+      { name: '///', discord_id: '123456', id: '4' },
+      { name: '', discord_id: null, id: 'user-uuid-5' },
+      { name: null, discord_id: null, id: null },
+    ]),
+    ['Ahmed.json', 'ahmed-2.json', 'Ahmed-3.json', '123456.json', 'user-uuid-5.json', 'user.json'],
+  );
+});
+
+function parseZip(bytes) {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const decoder = new TextDecoder();
+  // End of central directory is the last 22 bytes (no comment).
+  const eocd = bytes.length - 22;
+  assert.equal(view.getUint32(eocd, true), 0x06054b50);
+  const count = view.getUint16(eocd + 10, true);
+  const centralSize = view.getUint32(eocd + 12, true);
+  const centralOffset = view.getUint32(eocd + 16, true);
+  assert.equal(centralOffset + centralSize, eocd);
+  const entries = [];
+  let pos = centralOffset;
+  for (let i = 0; i < count; i++) {
+    assert.equal(view.getUint32(pos, true), 0x02014b50);
+    const method = view.getUint16(pos + 10, true);
+    const crc = view.getUint32(pos + 16, true);
+    const size = view.getUint32(pos + 24, true);
+    const nameLen = view.getUint16(pos + 28, true);
+    const extraLen = view.getUint16(pos + 30, true);
+    const commentLen = view.getUint16(pos + 32, true);
+    const localOffset = view.getUint32(pos + 42, true);
+    const name = decoder.decode(bytes.subarray(pos + 46, pos + 46 + nameLen));
+    // Local header must agree and point at the stored data.
+    assert.equal(view.getUint32(localOffset, true), 0x04034b50);
+    assert.equal(view.getUint32(localOffset + 14, true), crc);
+    const localNameLen = view.getUint16(localOffset + 26, true);
+    const dataStart = localOffset + 30 + localNameLen;
+    const data = bytes.subarray(dataStart, dataStart + size);
+    assert.equal(crc32(data), crc);
+    entries.push({ name, method, content: decoder.decode(data) });
+    pos += 46 + nameLen + extraLen + commentLen;
+  }
+  return entries;
+}
+
+test('createZip produces a valid store-only archive', () => {
+  const zip = createZip([
+    { name: 'a.json', content: '{"a":1}\n' },
+    { name: 'b.json', content: new TextEncoder().encode('hello') },
+  ]);
+  const entries = parseZip(zip);
+  assert.deepEqual(entries.map((e) => e.name), ['a.json', 'b.json']);
+  assert.equal(entries[0].method, 0);
+  assert.equal(entries[0].content, '{"a":1}\n');
+  assert.equal(entries[1].content, 'hello');
+  assert.equal(crc32(new TextEncoder().encode('123456789')), 0xcbf43926);
+});
+
+test('buildUsersZip: one JSON per user, email only when shared, no secrets', () => {
+  const users = [
+    {
+      id: 'u1', name: 'Ahmed', discord_id: '111', email: 'ahmed@example.com',
+      email_shared: true, consent: 'agreed', ip: '1.2.3.4', server_name: 'Astral',
+      duplicate_ip: false, verified_at: '2026-12-28T00:00:00.000Z',
+      email_hash: 'deadbeef', link_token: 'secret-token',
+    },
+    {
+      id: 'u2', name: 'Ahmed', discord_id: '222', email: 'hidden@example.com',
+      email_shared: false, consent: 'declined', ip: '5.6.7.8', server_name: 'Astral',
+      duplicate_ip: true, verified_at: '2026-12-28T01:00:00.000Z',
+      email_hash: 'cafef00d', link_token: 'secret-token',
+    },
+  ];
+  const entries = parseZip(buildUsersZip(users));
+  assert.deepEqual(entries.map((e) => e.name), ['Ahmed.json', 'Ahmed-2.json']);
+
+  const first = JSON.parse(entries[0].content);
+  assert.deepEqual(first, publicUserRecord(users[0]));
+  assert.equal(first.email, 'ahmed@example.com');
+
+  const second = JSON.parse(entries[1].content);
+  assert.equal(second.email, null); // Disagree: email never exported
+  assert.equal(second.email_shared, false);
+  assert.equal(second.duplicate_ip, true);
+
+  for (const entry of entries) {
+    assert.equal(entry.content.includes('email_hash'), false);
+    assert.equal(entry.content.includes('link_token'), false);
+    assert.equal(entry.content.includes('secret-token'), false);
+    assert.equal(entry.content.includes('hidden@example.com'), false);
+  }
+});

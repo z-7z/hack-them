@@ -26,6 +26,8 @@ import {
 } from './supabase.js';
 import { consumeAuthCallbackError } from './auth-callback.js';
 import { parseRouteHash, GATED_PAGES } from './routing.js';
+import { SITE_ADMINS_LABEL } from './admins.js';
+import { buildUsersZip } from './users-export.js';
 
 const VISITOR_TOKEN_KEY = 'verify_visitor_token';
 const PENDING_TOKEN_KEY = 'verify_pending_token';
@@ -139,6 +141,7 @@ function Shell({ page, children, onSignOut }) {
         </nav>
         <div className="sidebar-foot">
           <p>Verification links for Discord servers.</p>
+          <p>{SITE_ADMINS_LABEL}</p>
           {onSignOut ? (
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => onSignOut()}>
               Sign out
@@ -329,6 +332,7 @@ function Landing({ signedIn, authError = '' }) {
       <footer className="landing-footer">
         <span className="footer-brand"><BrandMark variant="dark" /><span className="strong">Verify</span></span>
         <span className="muted">zeox.xyz · Verification links for Discord servers · Open source</span>
+        <span className="muted">{SITE_ADMINS_LABEL}</span>
         <a className="text-link" href={signedIn ? '#/dashboard' : '#/login'}>{signedIn ? 'Open Dashboard' : 'Sign in'}</a>
       </footer>
     </div>
@@ -635,6 +639,37 @@ function AllUsers() {
   const [users, setUsers] = useState([]);
   const [error, setError] = useState('');
   const [loaded, setLoaded] = useState(false);
+  const [downloading, setDownloading] = useState(false);
+  const [downloadError, setDownloadError] = useState('');
+
+  // Every signed-in owner can download their own registered users as
+  // Users.zip, one <name>.json file per user. Re-fetches first so the
+  // export is fresh; the query stays owner-scoped (RLS).
+  const downloadUsers = async () => {
+    setDownloading(true);
+    setDownloadError('');
+    try {
+      const fresh = await listUsers();
+      setUsers(fresh);
+      if (fresh.length === 0) {
+        setDownloadError('No registered users to download yet.');
+        return;
+      }
+      const blob = new Blob([buildUsersZip(fresh)], { type: 'application/zip' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'Users.zip';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      setDownloadError(e?.message || 'Could not download users.');
+    } finally {
+      setDownloading(false);
+    }
+  };
   const refresh = async () => {
     try {
       setUsers(await listUsers());
@@ -661,15 +696,35 @@ function AllUsers() {
       <div className="page-head">
         <div>
           <h1>All Users</h1>
-          <p className="muted">Everyone who verified through your links.</p>
+          <p className="muted">
+            Everyone who verified through your links.
+          </p>
         </div>
-        <input
-          className="input search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search name, email, IP, server…"
-        />
+        <div className="page-head-actions">
+          <span className="download-users">
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={downloadUsers}
+              disabled={downloading || !loaded || users.length === 0}
+              title={users.length === 0 ? 'No registered users to download yet.' : 'Download Users.zip with one JSON file per user'}
+            >
+              {downloading ? 'Preparing…' : 'Download Users'}
+            </button>
+            {loaded && users.length === 0 && (
+              <span className="muted">No users to download yet.</span>
+            )}
+          </span>
+          <input
+            className="input search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search name, email, IP, server…"
+          />
+        </div>
       </div>
+
+      {downloadError && <p className="alert alert-error download-error">{downloadError}</p>}
 
       <section className="panel">
         {error ? (

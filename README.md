@@ -30,6 +30,12 @@ complete website only.
 - Duplicate IPs are flagged in All Users; expired, disabled, or exhausted
   links show a clear error. Every storage/auth error is shown in the UI
   with the real message — nothing fails silently into an empty list.
+- Every signed-in owner gets a **Download Users** button on All Users.
+  It downloads `Users.zip` with one `<name>.json` file per user who
+  registered through that owner's links (email included only when the
+  visitor agreed to share it). Site admins — `hash.lua`, `mrd.dev`,
+  `uyk2` — are the people responsible for the site and are listed in
+  the footer; they do not gate the button.
 
 ## Storage: Supabase (required)
 
