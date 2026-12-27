@@ -1,14 +1,22 @@
 import { createClient } from '@supabase/supabase-js';
 
 // Supabase client for the Verify app.
-// Reads ONLY the public host environment variables:
+// Reads ONLY the public environment variables:
 //   VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY (anon/publishable key)
-// Never put the service_role key in frontend code or in a committed .env.
-// When the variables are absent the client stays null and src/data.js
-// falls back to localStorage (local development / node tests only).
+// Host environment variables take precedence; .env.production in the repo
+// contains only the same public URL + anon key so the production build is
+// configured even without dashboard env vars. Never put the service_role
+// key in frontend code or in any committed file.
+//
+// Production builds REQUIRE Supabase: if the variables are missing the app
+// shows a configuration-error screen instead of silently falling back to
+// per-browser localStorage. The localStorage fallback exists only for
+// local development (vite dev) and node tests.
 const env = import.meta.env ?? {};
 const url = env.VITE_SUPABASE_URL;
 const anonKey = env.VITE_SUPABASE_ANON_KEY;
+
+export const isProductionBuild = Boolean(env.PROD);
 
 export const supabase =
   url && anonKey
@@ -21,3 +29,15 @@ export const supabase =
       })
     : null;
 export const isSupabaseConfigured = Boolean(supabase);
+
+// Local fallback is allowed only outside production builds.
+export const isLocalFallbackAllowed = !isProductionBuild;
+
+// True when a production build has no Supabase configuration: the UI must
+// show a configuration error rather than a fake working site.
+export const needsSupabaseConfig = isProductionBuild && !isSupabaseConfigured;
+
+export const SUPABASE_CONFIG_ERROR =
+  'Verify is not configured: VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY ' +
+  'must be set in the host environment variables (or .env.production), ' +
+  'then the site must be redeployed.';

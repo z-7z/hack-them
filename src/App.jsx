@@ -4,6 +4,7 @@ import {
   createLink,
   deleteLink,
   fetchPublicIp,
+  getCurrentSessionUser,
   getLinkByToken,
   linkStatus,
   listLinks,
@@ -13,11 +14,32 @@ import {
   signInOwnerEmail,
   signInWithDiscord,
   signOutOwner,
+  signOutVisitorSession,
   signUpOwnerEmail,
   stats,
   subscribeOwnerAuth,
 } from './data.js';
-import { isSupabaseConfigured } from './supabase.js';
+import {
+  isSupabaseConfigured,
+  needsSupabaseConfig,
+  SUPABASE_CONFIG_ERROR,
+} from './supabase.js';
+
+const VISITOR_TOKEN_KEY = 'verify_visitor_token';
+const PENDING_TOKEN_KEY = 'verify_pending_token';
+
+function ErrorBox({ message, onRetry }) {
+  return (
+    <div className="empty">
+      <p className="alert alert-error">{message}</p>
+      {onRetry && (
+        <button type="button" className="btn btn-secondary" onClick={onRetry}>
+          Retry
+        </button>
+      )}
+    </div>
+  );
+}
 
 /* ------------------------------ routing ------------------------------ */
 
@@ -154,15 +176,28 @@ function Shell({ page, children, onSignOut }) {
 
 function Dashboard() {
   const [s, setS] = useState(null);
+  const [error, setError] = useState('');
+  const [reload, setReload] = useState(0);
   useEffect(() => {
     let mounted = true;
+    setError('');
     stats()
       .then((v) => { if (mounted) setS(v); })
-      .catch(() => {
-        if (mounted) setS({ total_links: 0, active_links: 0, total_users: 0, shared_emails: 0, recent_users: [] });
+      .catch((e) => {
+        if (mounted) setError(e?.message || 'Could not load the dashboard.');
       });
     return () => { mounted = false; };
-  }, []);
+  }, [reload]);
+  if (error) {
+    return (
+      <>
+        <div className="page-head"><div><h1>Dashboard</h1></div></div>
+        <section className="panel">
+          <ErrorBox message={error} onRetry={() => setReload((n) => n + 1)} />
+        </section>
+      </>
+    );
+  }
   if (!s) {
     return <div className="empty"><p className="muted">Loading…</p></div>;
   }
@@ -245,18 +280,21 @@ function CreateLink() {
   const [requestEmail, setRequestEmail] = useState(true);
   const [created, setCreated] = useState(null);
   const [error, setError] = useState('');
-
-  useEffect(() => {
-    let mounted = true;
-    listLinks()
-      .then((rows) => { if (mounted) setLinks(rows); })
-      .catch(() => {});
-    return () => { mounted = false; };
-  }, []);
+  const [listError, setListError] = useState('');
+  const [linksLoaded, setLinksLoaded] = useState(false);
 
   const refresh = async () => {
-    try { setLinks(await listLinks()); } catch { /* keep current list */ }
+    try {
+      setLinks(await listLinks());
+      setListError('');
+    } catch (e) {
+      setListError(e?.message || 'Could not load your links.');
+    } finally {
+      setLinksLoaded(true);
+    }
   };
+
+  useEffect(() => { refresh(); }, []);
 
   const submit = async (e) => {
     e.preventDefault();
@@ -355,7 +393,11 @@ function CreateLink() {
 
       <section className="panel">
         <div className="panel-head"><h2>Your links</h2></div>
-        {links.length === 0 ? (
+        {listError ? (
+          <ErrorBox message={listError} onRetry={refresh} />
+        ) : !linksLoaded ? (
+          <div className="empty"><p className="muted">Loading…</p></div>
+        ) : links.length === 0 ? (
           <div className="empty"><p className="muted">No links yet. Create one above.</p></div>
         ) : (
           <div className="table-wrap">
@@ -376,14 +418,23 @@ function CreateLink() {
                       <button
                         type="button"
                         className="btn btn-ghost btn-sm"
-                        onClick={async () => { await setLinkDisabled(link.id, !link.disabled); refresh(); }}
+                        onClick={async () => {
+                          setError('');
+                          try { await setLinkDisabled(link.id, !link.disabled); await refresh(); }
+                          catch (e) { setError(e?.message || 'Could not update this link.'); }
+                        }}
                       >
                         {link.disabled ? 'Enable' : 'Disable'}
                       </button>
                       <button
                         type="button"
                         className="btn btn-ghost btn-sm danger"
-                        onClick={async () => { if (window.confirm(`Delete the link for “${link.server_name}”?`)) { await deleteLink(link.id); refresh(); } }}
+                        onClick={async () => {
+                          if (!window.confirm(`Delete the link for “${link.server_name}”?`)) return;
+                          setError('');
+                          try { await deleteLink(link.id); await refresh(); }
+                          catch (e) { setError(e?.message || 'Could not delete this link.'); }
+                        }}
                       >
                         Delete
                       </button>
@@ -419,13 +470,19 @@ function publicRecord(u) {
 
 function AllUsers() {
   const [users, setUsers] = useState([]);
-  useEffect(() => {
-    let mounted = true;
-    listUsers()
-      .then((rows) => { if (mounted) setUsers(rows); })
-      .catch(() => {});
-    return () => { mounted = false; };
-  }, []);
+  const [error, setError] = useState('');
+  const [loaded, setLoaded] = useState(false);
+  const refresh = async () => {
+    try {
+      setUsers(await listUsers());
+      setError('');
+    } catch (e) {
+      setError(e?.message || 'Could not load users.');
+    } finally {
+      setLoaded(true);
+    }
+  };
+  useEffect(() => { refresh(); }, []);
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState(null);
 
@@ -452,7 +509,11 @@ function AllUsers() {
       </div>
 
       <section className="panel">
-        {filtered.length === 0 ? (
+        {error ? (
+          <ErrorBox message={error} onRetry={refresh} />
+        ) : !loaded ? (
+          <div className="empty"><p className="muted">Loading…</p></div>
+        ) : filtered.length === 0 ? (
           <div className="empty">
             <p>{users.length === 0 ? 'No verified users yet.' : 'No users match your search.'}</p>
             {users.length === 0 && <p className="muted">Share a verification link to get started.</p>}
@@ -516,7 +577,14 @@ function AllUsers() {
 function VerifyPage({ token }) {
   const [link, setLink] = useState(null);
   const [linkLoaded, setLinkLoaded] = useState(false);
+  const [linkError, setLinkError] = useState('');
+  const [reload, setReload] = useState(0);
   const [discordId, setDiscordId] = useState(null);
+  // 'visitor' = this session came from Discord OAuth started on this link;
+  // 'existing' = a session already existed before opening the link (likely
+  // the owner) and must not be silently replaced.
+  const [sessionKind, setSessionKind] = useState(null);
+  const [sessionEmail, setSessionEmail] = useState('');
   const [step, setStep] = useState('form'); // form | consent | done
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -525,33 +593,63 @@ function VerifyPage({ token }) {
 
   useEffect(() => {
     let mounted = true;
+    setLinkLoaded(false);
+    setLinkError('');
     getLinkByToken(token)
       .then((row) => {
         if (!mounted) return;
         setLink(row);
         setLinkLoaded(true);
       })
-      .catch(() => {
+      .catch((e) => {
         if (!mounted) return;
         setLink(null);
+        setLinkError(e?.message || 'Could not load this verification link.');
         setLinkLoaded(true);
       });
     return () => { mounted = false; };
-  }, [token]);
+  }, [token, reload]);
 
-  // After a Discord OAuth return, prefill name/email from the Discord profile.
+  // Work out whose session this is, and prefill from Discord after OAuth.
   useEffect(() => {
     let mounted = true;
-    captureDiscordIdentity()
-      .then((identity) => {
-        if (!mounted || !identity) return;
-        setDiscordId(identity.discord_id);
-        if (identity.name) setName((c) => c || identity.name);
-        if (identity.email) setEmail((c) => c || identity.email);
-      })
-      .catch(() => {});
+    (async () => {
+      try {
+        const user = await getCurrentSessionUser();
+        if (!mounted) return;
+        if (!user) { setSessionKind(null); return; }
+        const visitorToken = sessionStorage.getItem(VISITOR_TOKEN_KEY);
+        if (visitorToken === token) {
+          setSessionKind('visitor');
+          const identity = await captureDiscordIdentity();
+          if (!mounted || !identity) return;
+          setDiscordId(identity.discord_id);
+          if (identity.name) setName((c) => c || identity.name);
+          if (identity.email) setEmail((c) => c || identity.email);
+        } else {
+          setSessionKind('existing');
+          setSessionEmail(user.email || '');
+        }
+      } catch (e) {
+        if (mounted) setError(e?.message || 'Could not check your session.');
+      }
+    })();
     return () => { mounted = false; };
-  }, []);
+  }, [token]);
+
+  const startDiscord = async () => {
+    setError('');
+    try {
+      sessionStorage.setItem(VISITOR_TOKEN_KEY, token);
+      sessionStorage.setItem(PENDING_TOKEN_KEY, token);
+      const { error } = await signInWithDiscord(
+        `${window.location.origin}${window.location.pathname}#/verify/${token}`,
+      );
+      if (error) setError(error.message);
+    } catch (e) {
+      setError(e?.message || 'Discord login failed.');
+    }
+  };
 
   const status = linkStatus(link);
 
@@ -565,6 +663,15 @@ function VerifyPage({ token }) {
       setError(result.error);
       setStep('form');
       return;
+    }
+    // A visitor Discord session must never become the owner session:
+    // sign it out now that verification is stored.
+    if (sessionKind === 'visitor') {
+      try { await signOutVisitorSession(); } catch { /* success already stored */ }
+      sessionStorage.removeItem(VISITOR_TOKEN_KEY);
+      sessionStorage.removeItem(PENDING_TOKEN_KEY);
+      setSessionKind(null);
+      setDiscordId(null);
     }
     setStep('done');
   };
@@ -595,6 +702,14 @@ function VerifyPage({ token }) {
           <div className="verify-body center">
             <p className="muted">Loading…</p>
           </div>
+        ) : linkError && step !== 'done' ? (
+          <div className="verify-body center">
+            <h1>Something went wrong</h1>
+            <p className="alert alert-error">{linkError}</p>
+            <button type="button" className="btn btn-secondary" onClick={() => setReload((n) => n + 1)}>
+              Retry
+            </button>
+          </div>
         ) : status !== 'active' && step !== 'done' ? (
           <div className="verify-body center">
             <h1>Link unavailable</h1>
@@ -614,6 +729,8 @@ function VerifyPage({ token }) {
             </span>
             <h1>You are verified</h1>
             <p className="muted">Your verification for <strong>{link.server_name}</strong> is complete. You can close this page.</p>
+            <p className="muted small">Server owner? Sign in to view this user in All Users.</p>
+            <a className="btn btn-secondary" href="#/users">Owner sign in</a>
           </div>
         ) : step === 'consent' ? (
           <div className="verify-body">
@@ -640,25 +757,42 @@ function VerifyPage({ token }) {
             <h1>Verify for {link.server_name}</h1>
             <p className="muted">Register below to complete your verification.</p>
 
-            <button
-              type="button"
-              className="btn btn-secondary btn-block"
-              disabled={!isSupabaseConfigured}
-              title={isSupabaseConfigured ? undefined : 'Discord login is not configured yet'}
-              onClick={async () => {
-                try {
-                  sessionStorage.setItem('verify_pending_token', token);
-                  const { error } = await signInWithDiscord(
-                    `${window.location.origin}${window.location.pathname}#/verify/${token}`,
-                  );
-                  if (error) setError(error.message);
-                } catch (e) {
-                  setError(e?.message || 'Discord login failed.');
-                }
-              }}
-            >
-              Continue with Discord
-            </button>
+            {sessionKind === 'existing' ? (
+              <>
+                <p className="alert alert-error">
+                  You are already signed in{sessionEmail ? ` as ${sessionEmail}` : ''} in this
+                  browser. Verifying with Discord would replace that session. Use the
+                  name + email form below to keep it, or sign out first.
+                </p>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-block"
+                  onClick={async () => {
+                    setError('');
+                    try {
+                      await signOutVisitorSession();
+                      setSessionKind(null);
+                      setSessionEmail('');
+                      await startDiscord();
+                    } catch (e) {
+                      setError(e?.message || 'Sign out failed.');
+                    }
+                  }}
+                >
+                  Sign out and continue with Discord
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                className="btn btn-secondary btn-block"
+                disabled={!isSupabaseConfigured || sessionKind === 'visitor'}
+                title={isSupabaseConfigured ? undefined : 'Discord login is not configured yet'}
+                onClick={startDiscord}
+              >
+                {sessionKind === 'visitor' ? 'Connected with Discord' : 'Continue with Discord'}
+              </button>
+            )}
 
             <div className="divider"><span>or register with email</span></div>
 
@@ -730,6 +864,8 @@ function OwnerLogin() {
   const continueWithDiscord = async () => {
     setError('');
     setInfo('');
+    sessionStorage.removeItem(VISITOR_TOKEN_KEY);
+    sessionStorage.removeItem(PENDING_TOKEN_KEY);
     try {
       const redirectTo = `${window.location.origin}${window.location.pathname}#/dashboard`;
       const { error } = await signInWithDiscord(redirectTo);
@@ -795,29 +931,51 @@ function OwnerLogin() {
 
 /* --------------------------------- app -------------------------------- */
 
+function ConfigErrorScreen() {
+  return (
+    <div className="verify-wrap">
+      <div className="verify-card">
+        <div className="verify-body center">
+          <h1>Verify is not configured</h1>
+          <p className="alert alert-error">{SUPABASE_CONFIG_ERROR}</p>
+          <p className="muted">
+            Links and users are stored in Supabase. Without this configuration
+            the site cannot store anything, so it will not pretend to work.
+          </p>
+        </div>
+      </div>
+      <p className="verify-foot muted">Protected by Verify</p>
+    </div>
+  );
+}
+
 export default function App() {
   const route = useRoute();
   const [ownerUser, setOwnerUser] = useState(undefined);
+  const [authError, setAuthError] = useState('');
 
   useEffect(() => {
     if (!isSupabaseConfigured) return undefined;
-    return subscribeOwnerAuth((user) => {
+    return subscribeOwnerAuth((user, error) => {
+      if (error) setAuthError(error.message || 'Could not check your session.');
       setOwnerUser(user || null);
       if (user) {
         // Visitor returning from Discord OAuth: restore the pending verify link.
-        const pending = sessionStorage.getItem('verify_pending_token');
-        if (pending) {
-          sessionStorage.removeItem('verify_pending_token');
-          if (!window.location.hash.startsWith('#/verify/')) {
-            window.location.hash = `#/verify/${pending}`;
-          }
+        const pending = sessionStorage.getItem(PENDING_TOKEN_KEY);
+        if (pending && !window.location.hash.startsWith('#/verify/')) {
+          window.location.hash = `#/verify/${pending}`;
         }
       }
     });
   }, []);
 
+  // Production without Supabase env: clear error, never a fake local site.
+  if (needsSupabaseConfig) return <ConfigErrorScreen />;
+
   if (route.page === 'verify') return <VerifyPage token={route.token} />;
 
+  // Login is mandatory for Dashboard / Create Link / All Users whenever
+  // Supabase is configured (always, in production).
   if (isSupabaseConfigured && ownerUser === undefined) {
     return (
       <div className="verify-wrap">
@@ -830,10 +988,28 @@ export default function App() {
     );
   }
 
-  if (isSupabaseConfigured && !ownerUser) return <OwnerLogin />;
+  if (isSupabaseConfigured && !ownerUser) {
+    return (
+      <>
+        {authError && (
+          <div className="verify-wrap" style={{ paddingBottom: 0 }}>
+            <p className="alert alert-error">{authError}</p>
+          </div>
+        )}
+        <OwnerLogin />
+      </>
+    );
+  }
 
   return (
-    <Shell page={route.page} onSignOut={isSupabaseConfigured ? signOutOwner : undefined}>
+    <Shell
+      page={route.page}
+      onSignOut={isSupabaseConfigured ? async () => {
+        sessionStorage.removeItem(VISITOR_TOKEN_KEY);
+        sessionStorage.removeItem(PENDING_TOKEN_KEY);
+        try { await signOutOwner(); } catch (e) { window.alert(e?.message || 'Sign out failed.'); }
+      } : undefined}
+    >
       {route.page === 'dashboard' && <Dashboard />}
       {route.page === 'create' && <CreateLink />}
       {route.page === 'users' && <AllUsers />}

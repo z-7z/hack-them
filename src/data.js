@@ -1,11 +1,14 @@
 // Verify data layer.
 //
-// When VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY are set on the host,
-// everything is stored in Supabase (verify_links / verify_users) behind
+// Everything is stored in Supabase (verify_links / verify_users) behind
 // Row Level Security, with visitors validated server-side by the
-// submit_verification RPC. When they are absent, a localStorage fallback
-// keeps the same exported signatures working for local development and
-// node tests (tests/data.test.mjs).
+// submit_verification RPC (see supabase/migrations/). Login is mandatory
+// for Dashboard / Create Link / All Users. A production build without
+// VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY throws a configuration error
+// instead of silently falling back to per-browser localStorage; the
+// localStorage path exists only for local development and node tests
+// (tests/data.test.mjs). Errors are never swallowed: list functions throw
+// with the real Supabase message so the UI can show it.
 //
 // Record shapes kept compatible with the previous localStorage MVP:
 //   verify_links: id, server_name, token, request_email, expires_at,
@@ -18,9 +21,45 @@
 // `email_hash` of the lowercased email is always kept so the same email
 // cannot verify twice on one link even after a "Disagree".
 
-import { supabase, isSupabaseConfigured } from './supabase.js';
+import {
+  supabase,
+  isSupabaseConfigured,
+  isLocalFallbackAllowed,
+  SUPABASE_CONFIG_ERROR,
+} from './supabase.js';
 
-const useSupabase = () => isSupabaseConfigured && Boolean(supabase);
+// Test hooks (tests/data.test.mjs): inject a mock client and/or force
+// production mode to cover the no-config and error-propagation paths.
+let clientOverride = null;
+let forceProduction = false;
+export function __setSupabaseClientForTests(client) { clientOverride = client; }
+export function __setForceProductionForTests(value) { forceProduction = Boolean(value); }
+
+const db = () => clientOverride || supabase;
+const useSupabase = () => Boolean(db());
+const localFallbackAllowed = () => isLocalFallbackAllowed && !forceProduction;
+
+/** Pure mode resolution, covered by tests. */
+export function resolveStorageMode({ configured, isProd }) {
+  if (configured) return 'supabase';
+  return isProd ? 'config-error' : 'local';
+}
+
+export function storageMode() {
+  return resolveStorageMode({
+    configured: useSupabase(),
+    isProd: forceProduction || !isLocalFallbackAllowed,
+  });
+}
+
+/** Throw a clear configuration error instead of faking a working site. */
+function assertUsable() {
+  if (!useSupabase() && !localFallbackAllowed()) {
+    throw new Error(SUPABASE_CONFIG_ERROR);
+  }
+}
+
+export { isSupabaseConfigured };
 
 /* --------------------------- local fallback --------------------------- */
 
@@ -59,6 +98,7 @@ function writeLocal(key, rows) {
 export async function resetAll() {
   // With Supabase connected there is no safe "reset" — never wipe owner data.
   if (useSupabase()) return;
+  assertUsable();
   storage().removeItem(LINKS_KEY);
   storage().removeItem(USERS_KEY);
 }
@@ -111,10 +151,25 @@ export async function emailHash(email) {
 
 async function currentOwnerId() {
   if (!useSupabase()) return null;
-  const {
-    data: { session },
-  } = await supabase.auth.getSession();
-  return session?.user?.id || null;
+  const { data, error } = await db().auth.getSession();
+  if (error) throw error;
+  return data?.session?.user?.id || null;
+}
+
+/** Current signed-in user (owner or visitor), or null. Throws on auth errors. */
+export async function getCurrentSessionUser() {
+  if (!useSupabase()) return null;
+  const { data, error } = await db().auth.getSession();
+  if (error) throw error;
+  return data?.session?.user || null;
+}
+
+async function requireOwnerId() {
+  const ownerId = await currentOwnerId();
+  if (!ownerId) {
+    throw new Error('You must sign in to use Verify. Please sign in and try again.');
+  }
+  return ownerId;
 }
 
 export function subscribeOwnerAuth(callback) {
@@ -123,15 +178,15 @@ export function subscribeOwnerAuth(callback) {
     return () => {};
   }
   let mounted = true;
-  supabase.auth
+  db().auth
     .getSession()
     .then(({ data }) => {
       if (mounted) callback(data.session?.user || null);
     })
-    .catch(() => {
-      if (mounted) callback(null);
+    .catch((error) => {
+      if (mounted) callback(null, error);
     });
-  const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+  const { data: listener } = db().auth.onAuthStateChange((_event, session) => {
     callback(session?.user || null);
   });
   return () => {
@@ -141,11 +196,15 @@ export function subscribeOwnerAuth(callback) {
 }
 
 export async function signInOwnerEmail(email, password) {
-  return supabase.auth.signInWithPassword({ email, password });
+  assertUsable();
+  if (!useSupabase()) throw new Error(SUPABASE_CONFIG_ERROR);
+  return db().auth.signInWithPassword({ email, password });
 }
 
 export async function signUpOwnerEmail(email, password, emailRedirectTo) {
-  return supabase.auth.signUp({
+  assertUsable();
+  if (!useSupabase()) throw new Error(SUPABASE_CONFIG_ERROR);
+  return db().auth.signUp({
     email,
     password,
     options: { emailRedirectTo },
@@ -153,16 +212,23 @@ export async function signUpOwnerEmail(email, password, emailRedirectTo) {
 }
 
 export async function signInWithDiscord(redirectTo) {
-  if (!useSupabase()) throw new Error('Discord login is not configured yet.');
-  return supabase.auth.signInWithOAuth({
+  assertUsable();
+  if (!useSupabase()) throw new Error(SUPABASE_CONFIG_ERROR);
+  return db().auth.signInWithOAuth({
     provider: 'discord',
     options: { redirectTo },
   });
 }
 
 export async function signOutOwner() {
-  if (useSupabase()) await supabase.auth.signOut();
+  if (useSupabase()) {
+    const { error } = await db().auth.signOut();
+    if (error) throw error;
+  }
 }
+
+/** Sign out a visitor Discord session so it never becomes the owner session. */
+export const signOutVisitorSession = signOutOwner;
 
 /**
  * If the current session came from Discord OAuth, return the visitor's
@@ -170,10 +236,9 @@ export async function signOutOwner() {
  */
 export async function captureDiscordIdentity() {
   if (!useSupabase()) return null;
-  const {
-    data: { session },
-  } = await supabase.auth.getSession();
-  const user = session?.user;
+  const { data, error } = await db().auth.getSession();
+  if (error) throw error;
+  const user = data?.session?.user;
   if (!user) return null;
   const discordIdentity = (user.identities || []).find((i) => i.provider === 'discord');
   if (!discordIdentity) return null;
@@ -269,10 +334,10 @@ function codeForRpcMessage(message) {
 /* ------------------------------- Links ------------------------------- */
 
 export async function listLinks() {
+  assertUsable();
   if (useSupabase()) {
-    const ownerId = await currentOwnerId();
-    if (!ownerId) return [];
-    const { data, error } = await supabase
+    const ownerId = await requireOwnerId();
+    const { data, error } = await db()
       .from('verify_links')
       .select('*')
       .eq('owner_id', ownerId)
@@ -284,6 +349,7 @@ export async function listLinks() {
 }
 
 export async function createLink({ server_name, expires_in_hours = 168, max_uses = 0, request_email = true }) {
+  try { assertUsable(); } catch (e) { return { ok: false, error: e.message }; }
   const name = String(server_name || '').trim();
   if (!name) return { ok: false, error: 'Server name is required.' };
   const hours = Number(expires_in_hours);
@@ -291,9 +357,9 @@ export async function createLink({ server_name, expires_in_hours = 168, max_uses
   const expiresAt = hours !== 0 ? new Date(Date.now() + hours * 3600_000).toISOString() : null;
 
   if (useSupabase()) {
-    const ownerId = await currentOwnerId();
-    if (!ownerId) return { ok: false, error: 'Please sign in as the owner to create a link.' };
-    const { data, error } = await supabase
+    let ownerId;
+    try { ownerId = await requireOwnerId(); } catch (e) { return { ok: false, error: e.message }; }
+    const { data, error } = await db()
       .from('verify_links')
       .insert({
         owner_id: ownerId,
@@ -327,23 +393,29 @@ export async function createLink({ server_name, expires_in_hours = 168, max_uses
 }
 
 export async function getLinkByToken(token) {
+  assertUsable();
   if (useSupabase()) {
-    const { data, error } = await supabase.rpc('get_verify_link', { p_token: token });
-    if (error || !data || data.length === 0) return null;
-    return mapLinkRow(data[0]);
+    const { data, error } = await db().rpc('get_verify_link', { p_token: token });
+    if (error) throw error;
+    const row = Array.isArray(data) ? data[0] : data;
+    if (!row) return null;
+    return mapLinkRow(row);
   }
   return readLocal(LINKS_KEY).find((l) => l.token === token) || null;
 }
 
 export async function setLinkDisabled(id, disabled) {
+  assertUsable();
   if (useSupabase()) {
-    const { data, error } = await supabase
+    await requireOwnerId();
+    const { data, error } = await db()
       .from('verify_links')
       .update({ disabled: Boolean(disabled) })
       .eq('id', id)
       .select()
       .maybeSingle();
-    if (error) return null;
+    if (error) throw error;
+    if (!data) throw new Error('Link not found, or it does not belong to your account.');
     return mapLinkRow(data);
   }
   const links = readLocal(LINKS_KEY).map((l) =>
@@ -354,8 +426,11 @@ export async function setLinkDisabled(id, disabled) {
 }
 
 export async function deleteLink(id) {
+  assertUsable();
   if (useSupabase()) {
-    await supabase.from('verify_links').delete().eq('id', id);
+    await requireOwnerId();
+    const { error } = await db().from('verify_links').delete().eq('id', id);
+    if (error) throw error;
     return;
   }
   writeLocal(LINKS_KEY, readLocal(LINKS_KEY).filter((l) => l.id !== id));
@@ -372,10 +447,10 @@ export function linkStatus(link, now = Date.now()) {
 /* ------------------------------- Users ------------------------------- */
 
 export async function listUsers() {
+  assertUsable();
   if (useSupabase()) {
-    const ownerId = await currentOwnerId();
-    if (!ownerId) return [];
-    const { data, error } = await supabase
+    const ownerId = await requireOwnerId();
+    const { data, error } = await db()
       .from('verify_users')
       .select('*, verify_links(server_name, token)')
       .eq('owner_id', ownerId)
@@ -399,9 +474,15 @@ export async function registerVerification({ token, name, email, discord_id = nu
   const cleanName = String(name || '').trim();
   const cleanEmail = String(email || '').trim().toLowerCase();
 
+  try { assertUsable(); } catch (e) { return { ok: false, code: 'config', error: e.message }; }
   if (useSupabase()) {
     // Friendly pre-checks (the RPC re-validates atomically and locks the row).
-    const link = await getLinkByToken(token);
+    let link;
+    try {
+      link = await getLinkByToken(token);
+    } catch (e) {
+      return { ok: false, code: 'error', error: e?.message || 'Could not load this verification link.' };
+    }
     const status = linkStatus(link);
     if (status !== 'active') {
       return { ok: false, code: status, error: STATUS_ERRORS[status] };
@@ -410,7 +491,7 @@ export async function registerVerification({ token, name, email, discord_id = nu
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
       return { ok: false, code: 'invalid', error: 'Please enter a valid email address.' };
     }
-    const { data, error } = await supabase.rpc('submit_verification', {
+    const { data, error } = await db().rpc('submit_verification', {
       p_token: token,
       p_name: cleanName,
       p_discord_id: discord_id || null,
@@ -421,7 +502,7 @@ export async function registerVerification({ token, name, email, discord_id = nu
     if (error) {
       return { ok: false, code: codeForRpcMessage(error.message), error: error.message };
     }
-    const row = data && data[0];
+    const row = Array.isArray(data) ? data[0] : data;
     if (!row) {
       return { ok: false, code: 'error', error: 'Verification failed. Please try again.' };
     }

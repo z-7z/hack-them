@@ -89,3 +89,121 @@ test('expired, disabled, exhausted and unknown links are rejected', async () => 
     'not_found',
   );
 });
+
+/* ---- production-mode behavior: no silent fallback, errors propagate ---- */
+import {
+  listLinks,
+  resolveStorageMode,
+  storageMode,
+  __setSupabaseClientForTests,
+  __setForceProductionForTests,
+} from '../src/data.js';
+
+test('storage mode: production without Supabase config is a config error, never local', () => {
+  assert.equal(resolveStorageMode({ configured: true, isProd: true }), 'supabase');
+  assert.equal(resolveStorageMode({ configured: true, isProd: false }), 'supabase');
+  assert.equal(resolveStorageMode({ configured: false, isProd: true }), 'config-error');
+  assert.equal(resolveStorageMode({ configured: false, isProd: false }), 'local');
+});
+
+test('production build without env: list functions throw instead of returning []', async () => {
+  __setSupabaseClientForTests(null);
+  __setForceProductionForTests(true);
+  try {
+    assert.equal(storageMode(), 'config-error');
+    await assert.rejects(() => listLinks(), /not configured/);
+    await assert.rejects(() => listUsers(), /not configured/);
+    await assert.rejects(() => getLinkByToken('abc'), /not configured/);
+    const created = await createLink({ server_name: 'X' });
+    assert.equal(created.ok, false);
+    assert.match(created.error, /not configured/);
+  } finally {
+    __setForceProductionForTests(false);
+  }
+});
+
+function mockClient({ session = null, queryResult = { data: [], error: null }, rpcResult = { data: null, error: null } } = {}) {
+  const chain = {
+    select: () => chain,
+    eq: () => chain,
+    order: () => Promise.resolve(queryResult),
+  };
+  return {
+    auth: { getSession: async () => ({ data: { session }, error: null }) },
+    from: () => chain,
+    rpc: async () => rpcResult,
+  };
+}
+
+test('Supabase mode without a session: list functions throw (login is mandatory)', async () => {
+  __setSupabaseClientForTests(mockClient({ session: null }));
+  try {
+    assert.equal(storageMode(), 'supabase');
+    await assert.rejects(() => listLinks(), /sign in/);
+    await assert.rejects(() => listUsers(), /sign in/);
+  } finally {
+    __setSupabaseClientForTests(null);
+  }
+});
+
+test('Supabase query errors propagate with the real message', async () => {
+  const session = { user: { id: 'owner-1' } };
+  __setSupabaseClientForTests(mockClient({
+    session,
+    queryResult: { data: null, error: new Error('relation "verify_links" does not exist') },
+  }));
+  try {
+    await assert.rejects(() => listLinks(), /verify_links/);
+    await assert.rejects(() => listUsers(), /verify_links/);
+  } finally {
+    __setSupabaseClientForTests(null);
+  }
+});
+
+test('getLinkByToken accepts RPC object or array shape and throws on RPC error', async () => {
+  const row = {
+    id: 'l1', server_name: 'Astral', token: 'tok', request_email: true,
+    expires_at: null, max_uses: null, uses: 2, disabled: false,
+    created_at: new Date().toISOString(),
+  };
+  __setSupabaseClientForTests(mockClient({ rpcResult: { data: row, error: null } }));
+  try {
+    const link = await getLinkByToken('tok');
+    assert.equal(link.server_name, 'Astral');
+    assert.equal(link.max_uses, 0); // NULL in DB = unlimited in UI
+  } finally {
+    __setSupabaseClientForTests(null);
+  }
+  __setSupabaseClientForTests(mockClient({
+    rpcResult: { data: null, error: new Error('function get_verify_link does not exist') },
+  }));
+  try {
+    await assert.rejects(() => getLinkByToken('tok'), /get_verify_link/);
+  } finally {
+    __setSupabaseClientForTests(null);
+  }
+});
+
+test('registerVerification surfaces the real RPC error message', async () => {
+  const linkRow = {
+    id: 'l1', server_name: 'Astral', token: 'tok', request_email: true,
+    expires_at: null, max_uses: null, uses: 0, disabled: false,
+    created_at: new Date().toISOString(),
+  };
+  const client = mockClient({});
+  client.rpc = async (name) =>
+    name === 'get_verify_link'
+      ? { data: [linkRow], error: null }
+      : { data: null, error: new Error('You have already verified with this link.') };
+  __setSupabaseClientForTests(client);
+  try {
+    const res = await registerVerification({
+      token: 'tok', name: 'A', email: 'a@example.com', ip: '1.2.3.4', consent: 'agreed',
+    });
+    assert.equal(res.ok, false);
+    assert.equal(res.code, 'duplicate');
+    assert.match(res.error, /already verified/);
+  } finally {
+    __setSupabaseClientForTests(null);
+  }
+});

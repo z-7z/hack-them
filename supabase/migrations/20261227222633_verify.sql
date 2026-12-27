@@ -1,0 +1,251 @@
+-- Verify MVP schema: verification links + verified users.
+-- Idempotent: safe to run more than once (Supabase SQL Editor or CLI).
+-- Matches exactly what src/data.js calls:
+--   tables verify_links / verify_users (owner-scoped by RLS)
+--   rpc get_verify_link(p_token)
+--   rpc submit_verification(p_token, p_name, p_discord_id, p_email, p_consent, p_ip)
+-- No bot APIs. Visitors never write tables directly; the security-definer
+-- RPC validates the link and stores the row under the link owner's id.
+
+create extension if not exists pgcrypto;
+
+-- ---------------------------------------------------------------- tables
+create table if not exists public.verify_links (
+  id uuid primary key default gen_random_uuid(),
+  owner_id uuid not null references auth.users (id) on delete cascade,
+  server_name text not null,
+  token text not null unique,
+  request_email boolean not null default true,
+  expires_at timestamptz,
+  max_uses integer,
+  uses integer not null default 0,
+  disabled boolean not null default false,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.verify_users (
+  id uuid primary key default gen_random_uuid(),
+  link_id uuid not null references public.verify_links (id) on delete cascade,
+  owner_id uuid not null references auth.users (id) on delete cascade,
+  name text not null,
+  discord_id text,
+  email text,
+  email_hash text,
+  email_shared boolean not null default false,
+  consent text not null default 'not_requested',
+  consent_at timestamptz,
+  ip text,
+  verified_at timestamptz not null default now()
+);
+
+-- Columns added if an earlier partial schema already exists.
+alter table public.verify_links add column if not exists owner_id uuid references auth.users (id) on delete cascade;
+alter table public.verify_links add column if not exists server_name text;
+alter table public.verify_links add column if not exists token text;
+alter table public.verify_links add column if not exists request_email boolean not null default true;
+alter table public.verify_links add column if not exists expires_at timestamptz;
+alter table public.verify_links add column if not exists max_uses integer;
+alter table public.verify_links add column if not exists uses integer not null default 0;
+alter table public.verify_links add column if not exists disabled boolean not null default false;
+alter table public.verify_links add column if not exists created_at timestamptz not null default now();
+
+alter table public.verify_users add column if not exists link_id uuid references public.verify_links (id) on delete cascade;
+alter table public.verify_users add column if not exists owner_id uuid references auth.users (id) on delete cascade;
+alter table public.verify_users add column if not exists name text;
+alter table public.verify_users add column if not exists discord_id text;
+alter table public.verify_users add column if not exists email text;
+alter table public.verify_users add column if not exists email_hash text;
+alter table public.verify_users add column if not exists email_shared boolean not null default false;
+alter table public.verify_users add column if not exists consent text not null default 'not_requested';
+alter table public.verify_users add column if not exists consent_at timestamptz;
+alter table public.verify_users add column if not exists ip text;
+alter table public.verify_users add column if not exists verified_at timestamptz not null default now();
+
+-- One verification per email / Discord account per link.
+create unique index if not exists verify_links_token_key
+  on public.verify_links (token);
+create unique index if not exists verify_users_link_email_hash_key
+  on public.verify_users (link_id, email_hash) where email_hash is not null;
+create unique index if not exists verify_users_link_discord_key
+  on public.verify_users (link_id, discord_id) where discord_id is not null;
+create index if not exists verify_links_owner_idx
+  on public.verify_links (owner_id, created_at desc);
+create index if not exists verify_users_owner_idx
+  on public.verify_users (owner_id, verified_at desc);
+
+-- ------------------------------------------------------------------- RLS
+alter table public.verify_links enable row level security;
+alter table public.verify_users enable row level security;
+
+-- Owners manage only their own links.
+drop policy if exists verify_links_owner_select on public.verify_links;
+create policy verify_links_owner_select on public.verify_links
+  for select to authenticated using (owner_id = auth.uid());
+
+drop policy if exists verify_links_owner_insert on public.verify_links;
+create policy verify_links_owner_insert on public.verify_links
+  for insert to authenticated with check (owner_id = auth.uid());
+
+drop policy if exists verify_links_owner_update on public.verify_links;
+create policy verify_links_owner_update on public.verify_links
+  for update to authenticated
+  using (owner_id = auth.uid()) with check (owner_id = auth.uid());
+
+drop policy if exists verify_links_owner_delete on public.verify_links;
+create policy verify_links_owner_delete on public.verify_links
+  for delete to authenticated using (owner_id = auth.uid());
+
+-- Owners read (and may delete) only their own verified users.
+-- Inserts happen exclusively through submit_verification (security definer),
+-- so there is deliberately no direct insert policy for visitors.
+drop policy if exists verify_users_owner_select on public.verify_users;
+create policy verify_users_owner_select on public.verify_users
+  for select to authenticated using (owner_id = auth.uid());
+
+drop policy if exists verify_users_owner_delete on public.verify_users;
+create policy verify_users_owner_delete on public.verify_users
+  for delete to authenticated using (owner_id = auth.uid());
+
+revoke all on public.verify_links from anon;
+revoke all on public.verify_users from anon;
+grant select, insert, update, delete on public.verify_links to authenticated;
+grant select, delete on public.verify_users to authenticated;
+
+-- ------------------------------------------------------------------ RPCs
+-- Public link lookup for the verify page (no owner data exposed).
+create or replace function public.get_verify_link(p_token text)
+returns table (
+  id uuid,
+  server_name text,
+  token text,
+  request_email boolean,
+  expires_at timestamptz,
+  max_uses integer,
+  uses integer,
+  disabled boolean,
+  created_at timestamptz
+)
+language sql
+security definer
+set search_path = public
+stable
+as $$
+  select l.id, l.server_name, l.token, l.request_email, l.expires_at,
+         l.max_uses, l.uses, l.disabled, l.created_at
+  from public.verify_links l
+  where l.token = p_token;
+$$;
+
+-- Visitor registration. Validates the link under a row lock, rejects
+-- duplicates, stores email only on Agree, increments uses atomically.
+create or replace function public.submit_verification(
+  p_token text,
+  p_name text,
+  p_discord_id text,
+  p_email text,
+  p_consent text,
+  p_ip text
+)
+returns table (
+  id uuid,
+  link_id uuid,
+  owner_id uuid,
+  name text,
+  discord_id text,
+  email text,
+  email_hash text,
+  email_shared boolean,
+  consent text,
+  consent_at timestamptz,
+  ip text,
+  verified_at timestamptz
+)
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_link public.verify_links%rowtype;
+  v_name text := btrim(coalesce(p_name, ''));
+  v_email text := lower(btrim(coalesce(p_email, '')));
+  v_discord text := nullif(btrim(coalesce(p_discord_id, '')), '');
+  v_consent text := coalesce(nullif(btrim(coalesce(p_consent, '')), ''), 'not_requested');
+  v_agreed boolean := (v_consent = 'agreed');
+  v_hash text;
+begin
+  select * into v_link
+  from public.verify_links
+  where token = p_token
+  for update;
+
+  if not found then
+    raise exception 'This verification link does not exist.';
+  end if;
+  if v_link.disabled then
+    raise exception 'This verification link has been disabled by the server owner.';
+  end if;
+  if v_link.expires_at is not null and v_link.expires_at <= now() then
+    raise exception 'This verification link has expired.';
+  end if;
+  if v_link.max_uses is not null and v_link.max_uses > 0 and v_link.uses >= v_link.max_uses then
+    raise exception 'This verification link has reached its maximum number of uses.';
+  end if;
+  if v_name = '' then
+    raise exception 'Please enter your name.';
+  end if;
+  if v_email !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' then
+    raise exception 'Please enter a valid email address.';
+  end if;
+  if v_consent not in ('agreed', 'declined', 'not_requested') then
+    v_consent := 'not_requested';
+    v_agreed := false;
+  end if;
+  -- If the link does not request email access, never store the email.
+  if not v_link.request_email then
+    v_consent := 'not_requested';
+    v_agreed := false;
+  end if;
+
+  v_hash := encode(sha256(convert_to(v_email, 'UTF8')), 'hex');
+
+  if exists (
+    select 1 from public.verify_users u
+    where u.link_id = v_link.id
+      and (u.email_hash = v_hash
+           or (v_discord is not null and u.discord_id = v_discord))
+  ) then
+    raise exception 'You have already verified with this link.';
+  end if;
+
+  begin
+    insert into public.verify_users (
+      link_id, owner_id, name, discord_id, email, email_hash,
+      email_shared, consent, consent_at, ip
+    ) values (
+      v_link.id, v_link.owner_id, v_name, v_discord,
+      case when v_agreed then v_email else null end,
+      v_hash, v_agreed, v_consent,
+      case when v_consent in ('agreed', 'declined') then now() else null end,
+      coalesce(nullif(btrim(coalesce(p_ip, '')), ''), 'Unknown')
+    )
+    returning verify_users.id, verify_users.link_id, verify_users.owner_id,
+              verify_users.name, verify_users.discord_id, verify_users.email,
+              verify_users.email_hash, verify_users.email_shared,
+              verify_users.consent, verify_users.consent_at, verify_users.ip,
+              verify_users.verified_at
+    into id, link_id, owner_id, name, discord_id, email, email_hash,
+         email_shared, consent, consent_at, ip, verified_at;
+  exception when unique_violation then
+    raise exception 'You have already verified with this link.';
+  end;
+
+  update public.verify_links set uses = uses + 1 where verify_links.id = v_link.id;
+
+  return next;
+end;
+$$;
+
+revoke all on function public.get_verify_link(text) from public;
+revoke all on function public.submit_verification(text, text, text, text, text, text) from public;
+grant execute on function public.get_verify_link(text) to anon, authenticated;
+grant execute on function public.submit_verification(text, text, text, text, text, text) to anon, authenticated;
