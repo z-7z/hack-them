@@ -25,6 +25,7 @@ import {
   SUPABASE_CONFIG_ERROR,
 } from './supabase.js';
 import { consumeAuthCallbackError } from './auth-callback.js';
+import { parseRouteHash, GATED_PAGES } from './routing.js';
 
 const VISITOR_TOKEN_KEY = 'verify_visitor_token';
 const PENDING_TOKEN_KEY = 'verify_pending_token';
@@ -45,12 +46,7 @@ function ErrorBox({ message, onRetry }) {
 /* ------------------------------ routing ------------------------------ */
 
 function parseRoute() {
-  const hash = window.location.hash.replace(/^#/, '') || '/dashboard';
-  const verify = hash.match(/^\/verify\/([A-Za-z0-9]+)$/);
-  if (verify) return { page: 'verify', token: verify[1] };
-  if (hash.startsWith('/create')) return { page: 'create' };
-  if (hash.startsWith('/users')) return { page: 'users' };
-  return { page: 'dashboard' };
+  return parseRouteHash(window.location.hash);
 }
 
 function useRoute() {
@@ -130,7 +126,7 @@ function Shell({ page, children, onSignOut }) {
   return (
     <div className="layout">
       <aside className="sidebar">
-        <a className="brand" href="#/dashboard">
+        <a className="brand" href="#/">
           <span className="brand-mark" aria-hidden="true">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
               <path d="M12 3l7 3v5c0 4.6-3 8.4-7 10-4-1.6-7-5.4-7-10V6l7-3z" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
@@ -169,6 +165,177 @@ function Shell({ page, children, onSignOut }) {
           </a>
         ))}
       </nav>
+    </div>
+  );
+}
+
+/* ------------------------------ landing ------------------------------ */
+
+function BrandMark() {
+  return (
+    <span className="brand-mark" aria-hidden="true">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+        <path d="M12 3l7 3v5c0 4.6-3 8.4-7 10-4-1.6-7-5.4-7-10V6l7-3z" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
+        <path d="M9 12l2 2 4-4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    </span>
+  );
+}
+
+const PREVIEW_ROWS = [
+  { name: 'alex', email: 'alex@example.com', ip: '203.0.113.7', consent: 'Agreed', pill: 'pill-active' },
+  { name: 'sara', email: 'Not shared', ip: '198.51.100.4', consent: 'Declined', pill: 'pill-disabled' },
+  { name: 'omar', email: 'omar@example.com', ip: '203.0.113.7', consent: 'Agreed', pill: 'pill-active', duplicate: true },
+];
+
+function Landing({ signedIn, authError = '' }) {
+  const primaryHref = signedIn ? '#/dashboard' : '#/login';
+  const primaryLabel = signedIn ? 'Open Dashboard' : 'Get started';
+  const scrollTo = (id) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+  return (
+    <div className="landing">
+      <header className="landing-nav">
+        <a className="brand" href="#/">
+          <BrandMark />
+          <span className="brand-name dark">Verify</span>
+        </a>
+        <nav className="landing-nav-links">
+          <button type="button" className="landing-nav-link" onClick={() => scrollTo('features')}>Features</button>
+          <button type="button" className="landing-nav-link" onClick={() => scrollTo('how-it-works')}>How it works</button>
+        </nav>
+        <div className="landing-nav-actions">
+          {signedIn ? (
+            <a className="btn btn-primary btn-sm" href="#/dashboard">Open Dashboard</a>
+          ) : (
+            <>
+              <a className="btn btn-ghost btn-sm" href="#/login">Sign in</a>
+              <a className="btn btn-primary btn-sm" href="#/login">Get started</a>
+            </>
+          )}
+        </div>
+      </header>
+
+      <main className="landing-main">
+        {authError && <p className="alert alert-error landing-alert">{authError}</p>}
+
+        <section className="hero">
+          <div className="hero-copy">
+            <p className="hero-eyebrow">Verify · zeox.xyz</p>
+            <h1>Verified links for your Discord server</h1>
+            <p className="hero-sub">
+              Create a verification link, share it with your members, and see exactly
+              who verified. Visitors sign in, choose whether to share their email,
+              and appear in your All Users list.
+            </p>
+            <div className="hero-actions">
+              <a className="btn btn-primary" href={primaryHref}>{primaryLabel}</a>
+              {!signedIn && <a className="btn btn-secondary" href="#/login">Sign in</a>}
+            </div>
+            <p className="muted small">Email is only shared with permission. Otherwise it stays “Not shared”.</p>
+          </div>
+
+          <div className="preview" aria-label="Preview of the All Users page">
+            <div className="preview-head">
+              <span className="strong">All Users</span>
+              <span className="pill">Preview</span>
+            </div>
+            <div className="preview-table-wrap">
+              <table className="table preview-table">
+                <thead>
+                  <tr><th>User</th><th>Email</th><th>IP address</th><th>Consent</th></tr>
+                </thead>
+                <tbody>
+                  {PREVIEW_ROWS.map((row) => (
+                    <tr key={row.name}>
+                      <td>
+                        <span className="user-cell">
+                          <span className="avatar">{initials(row.name)}</span>
+                          <span className="strong">{row.name}</span>
+                          {row.duplicate && <span className="pill pill-warn">Duplicate IP</span>}
+                        </span>
+                      </td>
+                      <td>{row.email === 'Not shared' ? <span className="muted">Not shared</span> : row.email}</td>
+                      <td className="mono">{row.ip}</td>
+                      <td><span className={`pill ${row.pill}`}>{row.consent}</span></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="muted small preview-foot">Sample rows shown as a preview. Your real users appear here after they verify.</p>
+          </div>
+        </section>
+
+        <section id="features" className="landing-section">
+          <h2>Features</h2>
+          <div className="feature-grid">
+            <div className="feature">
+              <h3>Create Link</h3>
+              <p>One link per server, with expiry and a max-uses limit. Disable or delete it any time.</p>
+            </div>
+            <div className="feature">
+              <h3>Email-access consent</h3>
+              <p>Ask visitors for permission before their email is shared. Agree shares it, Disagree keeps it hidden.</p>
+            </div>
+            <div className="feature">
+              <h3>All Users</h3>
+              <p>Every verified member in one table, with IP address, consent status, and a duplicate-IP flag.</p>
+            </div>
+            <div className="feature">
+              <h3>Discord and email sign-in</h3>
+              <p>Owners and visitors sign in with Discord or email. The dashboard stays behind owner login.</p>
+            </div>
+          </div>
+        </section>
+
+        <section id="how-it-works" className="landing-section">
+          <h2>How it works</h2>
+          <ol className="steps">
+            <li>
+              <span className="step-number">1</span>
+              <div>
+                <h3>Create your link</h3>
+                <p>Sign in, name your server, set expiry and limits, and copy the link.</p>
+              </div>
+            </li>
+            <li>
+              <span className="step-number">2</span>
+              <div>
+                <h3>Members verify</h3>
+                <p>They open the link, sign in, and Agree or Disagree to share their email.</p>
+              </div>
+            </li>
+            <li>
+              <span className="step-number">3</span>
+              <div>
+                <h3>Check All Users</h3>
+                <p>Verified members appear in your list with their consent status and IP.</p>
+              </div>
+            </li>
+          </ol>
+          <div className="privacy-note">
+            <h3>Consent first</h3>
+            <p>
+              Verify never shows a visitor’s email without permission. If they press
+              Disagree, verification still completes and their email is stored as
+              “Not shared”. IP addresses are recorded to spot duplicate accounts.
+            </p>
+          </div>
+        </section>
+
+        <section className="landing-cta">
+          <h2>Start verifying your members</h2>
+          <p className="muted">Create your first link in under a minute.</p>
+          <a className="btn btn-primary" href={primaryHref}>{primaryLabel}</a>
+        </section>
+      </main>
+
+      <footer className="landing-footer">
+        <span className="strong">Verify</span>
+        <span className="muted">zeox.xyz · Verification links for Discord servers · Open source</span>
+        <a className="text-link" href={signedIn ? '#/dashboard' : '#/login'}>{signedIn ? 'Open Dashboard' : 'Sign in'}</a>
+      </footer>
     </div>
   );
 }
@@ -691,7 +858,7 @@ function VerifyPage({ token, authError = '' }) {
   return (
     <div className="verify-wrap">
       <div className="verify-card">
-        <a className="brand brand-center" href="#/dashboard">
+        <a className="brand brand-center" href="#/">
           <span className="brand-mark" aria-hidden="true">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
               <path d="M12 3l7 3v5c0 4.6-3 8.4-7 10-4-1.6-7-5.4-7-10V6l7-3z" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
@@ -883,7 +1050,7 @@ function OwnerLogin({ authError = '' }) {
   return (
     <div className="verify-wrap">
       <div className="verify-card">
-        <a className="brand brand-center" href="#/dashboard">
+        <a className="brand brand-center" href="#/">
           <span className="brand-mark" aria-hidden="true">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
               <path d="M12 3l7 3v5c0 4.6-3 8.4-7 10-4-1.6-7-5.4-7-10V6l7-3z" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
@@ -977,10 +1144,25 @@ export default function App() {
     });
   }, []);
 
+  // Signed-in owners who open the login page go straight to the dashboard.
+  useEffect(() => {
+    if (route.page === 'login' && ownerUser) window.location.hash = '#/dashboard';
+  }, [route.page, ownerUser]);
+
   // Production without Supabase env: clear error, never a fake local site.
   if (needsSupabaseConfig) return <ConfigErrorScreen />;
 
   if (route.page === 'verify') return <VerifyPage token={route.token} authError={callbackError} />;
+
+  // Public landing page at the root; no login required to view it.
+  if (route.page === 'landing') {
+    return (
+      <Landing
+        signedIn={Boolean(ownerUser) || !isSupabaseConfigured}
+        authError={callbackError}
+      />
+    );
+  }
 
   // Login is mandatory for Dashboard / Create Link / All Users whenever
   // Supabase is configured (always, in production).
@@ -1009,18 +1191,24 @@ export default function App() {
     );
   }
 
+  // Login route with a session (or local dev fallback): dashboard.
+  const page = GATED_PAGES.includes(route.page) ? route.page : 'dashboard';
+
   return (
     <Shell
-      page={route.page}
+      page={page}
       onSignOut={isSupabaseConfigured ? async () => {
         sessionStorage.removeItem(VISITOR_TOKEN_KEY);
         sessionStorage.removeItem(PENDING_TOKEN_KEY);
-        try { await signOutOwner(); } catch (e) { window.alert(e?.message || 'Sign out failed.'); }
+        try {
+          await signOutOwner();
+          window.location.hash = '#/';
+        } catch (e) { window.alert(e?.message || 'Sign out failed.'); }
       } : undefined}
     >
-      {route.page === 'dashboard' && <Dashboard />}
-      {route.page === 'create' && <CreateLink />}
-      {route.page === 'users' && <AllUsers />}
+      {page === 'dashboard' && <Dashboard />}
+      {page === 'create' && <CreateLink />}
+      {page === 'users' && <AllUsers />}
     </Shell>
   );
 }

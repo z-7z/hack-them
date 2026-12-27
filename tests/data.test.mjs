@@ -263,3 +263,27 @@ test('cleaning error params preserves hash route and PKCE code', () => {
     'https://zeox.xyz/#/dashboard',
   );
 });
+
+/* ---- routing: public landing, gated app, verify links ---- */
+import { parseRouteHash, GATED_PAGES } from '../src/routing.js';
+
+test('root route is the public landing page', () => {
+  assert.deepEqual(parseRouteHash(''), { page: 'landing' });
+  assert.deepEqual(parseRouteHash('#'), { page: 'landing' });
+  assert.deepEqual(parseRouteHash('#/'), { page: 'landing' });
+  assert.deepEqual(parseRouteHash('#/unknown'), { page: 'landing' });
+});
+
+test('app pages keep their routes and stay login-gated', () => {
+  assert.deepEqual(parseRouteHash('#/login'), { page: 'login' });
+  assert.deepEqual(parseRouteHash('#/dashboard'), { page: 'dashboard' });
+  assert.deepEqual(parseRouteHash('#/create'), { page: 'create' });
+  assert.deepEqual(parseRouteHash('#/users'), { page: 'users' });
+  assert.deepEqual(GATED_PAGES, ['dashboard', 'create', 'users']);
+  assert.equal(GATED_PAGES.includes('landing'), false);
+  assert.equal(GATED_PAGES.includes('login'), false);
+});
+
+test('verify links still parse with their token', () => {
+  assert.deepEqual(parseRouteHash('#/verify/AbC123xYz'), { page: 'verify', token: 'AbC123xYz' });
+});
