@@ -1,585 +1,607 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import PixelCanvas from './components/PixelCanvas.jsx';
-import { content } from './content.js';
-import { supabase, isSupabaseConfigured } from './lib/supabase.js';
-import { Brand, DiscordIcon, InternalLink, ThemeToggle } from './components/ui.jsx';
-import { ZeoxLogo } from './components/Logo.jsx';
-import DashboardApp, { SECTION_TITLES, sectionFromRoute } from './dashboard/DashboardApp.jsx';
-import HomeSections from './home/HomeSections.jsx';
+import { useEffect, useMemo, useState } from 'react';
+import {
+  createLink,
+  deleteLink,
+  fetchPublicIp,
+  getLinkByToken,
+  linkStatus,
+  listLinks,
+  listUsers,
+  registerVerification,
+  setLinkDisabled,
+  stats,
+} from './data.js';
 
-function EyeIcon({ className, crossed }) {
-  return (
-    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-      <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" />
-      <circle cx="12" cy="12" r="3" />
-      {crossed ? <path d="M4 4l16 16" /> : null}
-    </svg>
-  );
+/* ------------------------------ routing ------------------------------ */
+
+function parseRoute() {
+  const hash = window.location.hash.replace(/^#/, '') || '/dashboard';
+  const verify = hash.match(/^\/verify\/([A-Za-z0-9]+)$/);
+  if (verify) return { page: 'verify', token: verify[1] };
+  if (hash.startsWith('/create')) return { page: 'create' };
+  if (hash.startsWith('/users')) return { page: 'users' };
+  return { page: 'dashboard' };
 }
-
-const getInitialTheme = () => {
-  if (typeof document !== 'undefined' && document.documentElement.dataset.theme) {
-    return document.documentElement.dataset.theme;
-  }
-  try {
-    const saved = localStorage.getItem('zeox-theme');
-    if (saved === 'dark' || saved === 'light') return saved;
-    const fromSettings = JSON.parse(localStorage.getItem('zeox-settings') || '{}').theme;
-    if (fromSettings === 'dark' || fromSettings === 'light') return fromSettings;
-  } catch (e) {}
-  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-};
-
-// توجيه خفيف بالمسار الحقيقي (/ و /login و /dashboard) دون مكتبة
-const normalizePath = (path) => {
-  if (!path || path === '/') return '/';
-  return path.replace(/\/+$/, '') || '/';
-};
 
 function useRoute() {
-  const [route, setRoute] = useState(() => normalizePath(window.location.pathname));
-
+  const [route, setRoute] = useState(parseRoute);
   useEffect(() => {
-    const onPopState = () => setRoute(normalizePath(window.location.pathname));
-    window.addEventListener('popstate', onPopState);
-    return () => window.removeEventListener('popstate', onPopState);
+    const onChange = () => setRoute(parseRoute());
+    window.addEventListener('hashchange', onChange);
+    return () => window.removeEventListener('hashchange', onChange);
   }, []);
-
-  const navigate = useCallback((to, { replace = false } = {}) => {
-    const path = normalizePath(to);
-    if (path !== normalizePath(window.location.pathname)) {
-      if (replace) window.history.replaceState({}, '', path);
-      else window.history.pushState({}, '', path);
-    }
-    setRoute(path);
-    window.scrollTo(0, 0);
-  }, []);
-
-  return [route, navigate];
+  return route;
 }
 
-function SiteFooter({ navigate }) {
-  const columns = [
-    { title: 'Product', links: [['Zeno Agent', '#agent'], ['Features', '#features'], ['Languages', '#languages'], ['Protection tools', '#protection']] },
-    { title: 'Dashboard', links: [['Zeno', '/dashboard/agent'], ['Overview', '/dashboard'], ['Protection tool', '/dashboard/protection'], ['Latest files', '/dashboard/latest']] },
-    { title: 'Resources', links: [['Docs', '/dashboard/docs'], ['FAQ', '#faq'], ['About Us', '/dashboard/about'], ['Support', '/dashboard/support']] },
-    { title: 'Zeox', links: content.footerLinks.map((link) => [link, `https://${link}`]) },
+function verifyUrl(token) {
+  return `${window.location.origin}${window.location.pathname}#/verify/${token}`;
+}
+
+/* ------------------------------ helpers ------------------------------ */
+
+function fmtDate(iso) {
+  if (!iso) return 'Never';
+  const d = new Date(iso);
+  return d.toLocaleString(undefined, {
+    year: 'numeric', month: 'short', day: 'numeric',
+    hour: '2-digit', minute: '2-digit',
+  });
+}
+
+function initials(name) {
+  return String(name || '?')
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase() || '')
+    .join('') || '?';
+}
+
+async function copyText(text, setCopied) {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    ta.remove();
+  }
+  setCopied(true);
+  setTimeout(() => setCopied(false), 1600);
+}
+
+function CopyButton({ text, label = 'Copy' }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <button type="button" className="btn btn-ghost btn-sm" onClick={() => copyText(text, setCopied)}>
+      {copied ? 'Copied' : label}
+    </button>
+  );
+}
+
+function StatusPill({ status }) {
+  const labels = {
+    active: 'Active', disabled: 'Disabled', expired: 'Expired',
+    exhausted: 'Limit reached', not_found: 'Not found',
+  };
+  return <span className={`pill pill-${status}`}>{labels[status] || status}</span>;
+}
+
+/* ------------------------------- shell ------------------------------- */
+
+const NAV = [
+  { page: 'dashboard', label: 'Dashboard', href: '#/dashboard' },
+  { page: 'create', label: 'Create Link', href: '#/create' },
+  { page: 'users', label: 'All Users', href: '#/users' },
+];
+
+function Shell({ page, children }) {
+  return (
+    <div className="layout">
+      <aside className="sidebar">
+        <a className="brand" href="#/dashboard">
+          <span className="brand-mark" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+              <path d="M12 3l7 3v5c0 4.6-3 8.4-7 10-4-1.6-7-5.4-7-10V6l7-3z" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
+              <path d="M9 12l2 2 4-4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </span>
+          <span className="brand-name">Verify</span>
+        </a>
+        <nav className="nav">
+          {NAV.map((item) => (
+            <a key={item.page} href={item.href} className={page === item.page ? 'nav-item active' : 'nav-item'}>
+              {item.label}
+            </a>
+          ))}
+        </nav>
+        <div className="sidebar-foot">
+          <p>Verification links for Discord servers.</p>
+        </div>
+      </aside>
+      <div className="main">
+        <header className="topbar">
+          <span className="topbar-title">{NAV.find((n) => n.page === page)?.label || 'Verify'}</span>
+          <span className="topbar-badge">MVP</span>
+        </header>
+        <main className="content">{children}</main>
+      </div>
+      <nav className="mobile-nav">
+        {NAV.map((item) => (
+          <a key={item.page} href={item.href} className={page === item.page ? 'mobile-nav-item active' : 'mobile-nav-item'}>
+            {item.label}
+          </a>
+        ))}
+      </nav>
+    </div>
+  );
+}
+
+/* ----------------------------- dashboard ----------------------------- */
+
+function Dashboard() {
+  const s = useMemo(() => stats(), []);
+  const cards = [
+    { label: 'Total links', value: s.total_links },
+    { label: 'Active links', value: s.active_links },
+    { label: 'Verified users', value: s.total_users },
+    { label: 'Emails shared', value: s.shared_emails },
   ];
   return (
-    <footer className="site-footer site-footer-rich">
-      <div className="footer-grid">
-        <div className="footer-brand">
-          <Brand navigate={navigate} />
-          <p>Zeno is the Zeox AI Agent specialized in Luau, Lua, FiveM and LuaJIT, with built-in protection tools.</p>
-          <span className="powered-badge">
-            <DiscordIcon className="discord-icon" />
-            {content.poweredByLabel}
-          </span>
-        </div>
-        {columns.map((column) => (
-          <nav key={column.title} className="footer-col" aria-label={column.title}>
-            <h3>{column.title}</h3>
-            {column.links.map(([label, href]) =>
-              href.startsWith('/') ? (
-                <InternalLink key={label} to={href} navigate={navigate}>{label}</InternalLink>
-              ) : (
-                <a key={label} href={href}>{label}</a>
-              ),
-            )}
-          </nav>
-        ))}
-      </div>
-      <div className="footer-bottom">
-        <span>© {new Date().getFullYear()} Zeox — Zeno AI Agent.</span>
-        <span>Luau · Lua · FiveM · LuaJIT</span>
-      </div>
-    </footer>
-  );
-}
-
-function HomePage({ theme, toggleTheme, navigate, user }) {
-  return (
     <>
-      <header className="nav nav-home">
-        <Brand navigate={navigate} />
-        <nav className="nav-links" aria-label="Primary">
-          <a href="#agent">Zeno</a>
-          <a href="#features">Features</a>
-          <a href="#languages">Languages</a>
-          <a href="#protection">Protection</a>
-          <a href="#updates">Updates</a>
-          <a href="#faq">FAQ</a>
-        </nav>
-        <div className="nav-actions">
-          <ThemeToggle theme={theme} onToggle={toggleTheme} />
-          <InternalLink
-            to={user ? '/dashboard' : '/login'}
-            navigate={navigate}
-            className="btn btn-light btn-small"
-          >
-            {user ? 'Dashboard' : content.loginLabel}
-          </InternalLink>
-          <a className="btn btn-dark btn-small btn-discord" href="#">
-            <DiscordIcon className="discord-icon discord-icon-small" />
-            {content.joinDiscordLabel}
-          </a>
+      <div className="page-head">
+        <div>
+          <h1>Dashboard</h1>
+          <p className="muted">Overview of your verification links and users.</p>
         </div>
-      </header>
-
-      <div className="hero hero-home">
-        <span className="hero-eyebrow"><span className="hero-dot" /> AI Agent for Luau · Lua · FiveM · LuaJIT</span>
-        <h1 className="headline">
-          <span className="headline-muted">{content.headlineMuted}</span>
-          <span className="headline-strong">{content.headlineStrong}</span>
-        </h1>
-        <p className="subtext">{content.subtext}</p>
-        <div className="hero-actions">
-          <InternalLink
-            to={user ? '/dashboard/agent' : '/login'}
-            navigate={navigate}
-            className="btn btn-dark btn-cta"
-          >
-            {content.ctaLabel}
-          </InternalLink>
-          <a className="btn btn-light btn-cta hero-secondary" href="#protection">
-            See protection tools
-          </a>
-        </div>
-        <p className="cta-hint" aria-live="polite">
-          {user ? 'Zeno is ready in your dashboard.' : 'Sign in with Discord or email to start with Zeno.'}
-        </p>
-        <ul className="hero-trust" aria-label="Zeox highlights">
-          <li><strong>Zeno</strong><span>Writes &amp; edits code</span></li>
-          <li><strong>4 languages</strong><span>Luau · Lua · FiveM · LuaJIT</span></li>
-          <li><strong>Protection</strong><span>VM + Anti-Tamper tools</span></li>
-          <li><strong>API</strong><span>api.zeox.xyz</span></li>
-        </ul>
-        <a className="scroll-hint" href="#features" aria-label="Scroll to features">
-          Scroll
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-            <path d="M5 9l7 7 7-7" />
-          </svg>
-        </a>
+        <a className="btn btn-primary" href="#/create">Create link</a>
       </div>
 
-      <HomeSections navigate={navigate} user={user} />
+      <section className="stat-grid">
+        {cards.map((c) => (
+          <div className="stat" key={c.label}>
+            <span className="stat-value">{c.value}</span>
+            <span className="stat-label">{c.label}</span>
+          </div>
+        ))}
+      </section>
 
-      <SiteFooter navigate={navigate} />
+      <section className="panel">
+        <div className="panel-head">
+          <h2>Recent verifications</h2>
+          <a className="text-link" href="#/users">View all users</a>
+        </div>
+        {s.recent_users.length === 0 ? (
+          <div className="empty">
+            <p>No verifications yet.</p>
+            <p className="muted">Create a link and share it with your server members.</p>
+            <a className="btn btn-primary" href="#/create">Create your first link</a>
+          </div>
+        ) : (
+          <div className="table-wrap">
+            <table className="table">
+              <thead>
+                <tr><th>User</th><th>Server</th><th>Email</th><th>IP address</th><th>Verified</th></tr>
+              </thead>
+              <tbody>
+                {s.recent_users.map((u) => (
+                  <tr key={u.id}>
+                    <td><span className="user-cell"><span className="avatar">{initials(u.name)}</span>{u.name}</span></td>
+                    <td>{u.server_name}</td>
+                    <td>{u.email_shared ? u.email : <span className="muted">Not shared</span>}</td>
+                    <td className="mono">{u.ip}</td>
+                    <td className="muted">{fmtDate(u.verified_at)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
     </>
   );
 }
 
-const NOT_CONNECTED_MESSAGE =
-  'Login is not connected yet — add the Supabase keys to enable sign-in.';
+/* ---------------------------- create link ---------------------------- */
 
-function LoginPage({ theme, toggleTheme, navigate }) {
-  const [mode, setMode] = useState('signin'); // signin | signup
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
-  const [fieldErrors, setFieldErrors] = useState({});
-  const [status, setStatus] = useState(null); // { type: 'error' | 'success' | 'info', text }
-  const [loading, setLoading] = useState(null); // 'discord' | 'email' | 'reset'
-  const emailRef = useRef(null);
-  const passwordRef = useRef(null);
+const EXPIRY_OPTIONS = [
+  { label: '1 hour', hours: 1 },
+  { label: '24 hours', hours: 24 },
+  { label: '7 days', hours: 168 },
+  { label: '30 days', hours: 720 },
+  { label: 'Never expires', hours: 0 },
+];
 
-  const isSignup = mode === 'signup';
+function CreateLink() {
+  const [links, setLinks] = useState(() => listLinks());
+  const [serverName, setServerName] = useState('');
+  const [expiry, setExpiry] = useState(168);
+  const [maxUses, setMaxUses] = useState('');
+  const [requestEmail, setRequestEmail] = useState(true);
+  const [created, setCreated] = useState(null);
+  const [error, setError] = useState('');
 
-  const switchMode = (next) => {
-    setMode(next);
-    setFieldErrors({});
-    setStatus(null);
-  };
+  const refresh = () => setLinks(listLinks());
 
-  const validate = ({ passwordRequired = true } = {}) => {
-    const errors = {};
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-      errors.email = 'Enter a valid email address.';
-    }
-    if (passwordRequired) {
-      if (!password) errors.password = 'Enter your password.';
-      else if (isSignup && password.length < 8)
-        errors.password = 'Password must be at least 8 characters.';
-    }
-    setFieldErrors(errors);
-    if (errors.email) emailRef.current?.focus();
-    else if (errors.password) passwordRef.current?.focus();
-    return Object.keys(errors).length === 0;
-  };
-
-  const handleDiscord = async () => {
-    setStatus(null);
-    if (!isSupabaseConfigured) {
-      setStatus({ type: 'info', text: NOT_CONNECTED_MESSAGE });
-      return;
-    }
-    setLoading('discord');
-    const { error } = await supabase.auth.signInWithOAuth({
-      provider: 'discord',
-      options: { redirectTo: `${window.location.origin}/dashboard` },
+  const submit = (e) => {
+    e.preventDefault();
+    setError('');
+    const result = createLink({
+      server_name: serverName,
+      expires_in_hours: expiry,
+      max_uses: maxUses === '' ? 0 : Number(maxUses),
+      request_email: requestEmail,
     });
-    if (error) {
-      setLoading(null);
-      setStatus({ type: 'error', text: error.message });
-    }
-    // عند النجاح يحوّل Supabase المتصفح إلى Discord مباشرة
-  };
-
-  const handleSubmit = async (event) => {
-    event.preventDefault();
-    setStatus(null);
-    if (!validate()) return;
-    if (!isSupabaseConfigured) {
-      setStatus({ type: 'info', text: NOT_CONNECTED_MESSAGE });
+    if (!result.ok) {
+      setError(result.error);
       return;
     }
-    setLoading('email');
-    try {
-      if (isSignup) {
-        const { data, error } = await supabase.auth.signUp({
-          email: email.trim(),
-          password,
-          options: { emailRedirectTo: `${window.location.origin}/dashboard` },
-        });
-        if (error) throw error;
-        if (data.session) {
-          navigate('/dashboard');
-          return;
-        }
-        setStatus({
-          type: 'success',
-          text: 'Account created — check your email to confirm, then sign in.',
-        });
-        setMode('signin');
-      } else {
-        const { error } = await supabase.auth.signInWithPassword({
-          email: email.trim(),
-          password,
-        });
-        if (error) throw error;
-        navigate('/dashboard');
-        return;
-      }
-    } catch (error) {
-      setStatus({ type: 'error', text: error.message || 'Something went wrong. Try again.' });
-    } finally {
-      setLoading(null);
-    }
-  };
-
-  const handleForgot = async () => {
-    setStatus(null);
-    if (!validate({ passwordRequired: false })) return;
-    if (!isSupabaseConfigured) {
-      setStatus({ type: 'info', text: NOT_CONNECTED_MESSAGE });
-      return;
-    }
-    setLoading('reset');
-    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
-      redirectTo: `${window.location.origin}/login`,
-    });
-    setLoading(null);
-    if (error) setStatus({ type: 'error', text: error.message });
-    else
-      setStatus({
-        type: 'success',
-        text: 'Password reset link sent — check your email.',
-      });
+    setCreated(result.link);
+    setServerName('');
+    setMaxUses('');
+    refresh();
   };
 
   return (
     <>
-      <header className="nav nav-simple">
-        <Brand navigate={navigate} />
-        <div className="nav-actions">
-          <ThemeToggle theme={theme} onToggle={toggleTheme} />
-          <InternalLink to="/" navigate={navigate} className="btn btn-light btn-small">
-            Back home
-          </InternalLink>
+      <div className="page-head">
+        <div>
+          <h1>Create Link</h1>
+          <p className="muted">Generate a verification link for your server members.</p>
         </div>
-      </header>
+      </div>
 
-      <div className="auth-wrap">
-        <h1 className="headline headline-auth">
-          <span className="headline-muted">{isSignup ? 'Create your' : 'Welcome back to'}</span>
-          <span className="headline-strong">{isSignup ? 'Zeox Account.' : 'Zeox Login.'}</span>
-        </h1>
-        <p className="subtext subtext-auth">
-          {isSignup
-            ? 'Create an account to start building with Zeno.'
-            : 'Sign in to continue with Zeno.'}
-        </p>
-
-        <div className="auth-layout">
-        <aside className="auth-benefits" aria-label="What you get with Zeox">
-          <h2>One Agent for every Lua script.</h2>
-          <ul>
-            <li><strong>Build with Zeno</strong><span>Write, edit and explain Luau, Lua, FiveM and LuaJIT code, attach files and get files back.</span></li>
-            <li><strong>Protection tools built in</strong><span>VM virtualization, Anti-Tamper and string encryption when your script is ready to ship.</span></li>
-            <li><strong>Track every build</strong><span>Latest files, activity, plan usage and language mix — saved to your account.</span></li>
-          </ul>
-          <span className="powered-badge"><DiscordIcon className="discord-icon" /> Powered by Discord</span>
-        </aside>
-        <div className="auth-card">
-          <div className="auth-logo" aria-hidden="true">
-            <ZeoxLogo className="auth-logo-mark" />
-          </div>
-          <button
-            type="button"
-            className="btn btn-dark btn-auth btn-discord"
-            onClick={handleDiscord}
-            disabled={loading !== null}
-          >
-            <DiscordIcon className="discord-icon" />
-            {loading === 'discord' ? 'Redirecting to Discord…' : 'Continue with Discord'}
-          </button>
-
-          <div className="auth-divider" aria-hidden="true">
-            <span>or</span>
-          </div>
-
-          <form className="auth-form" onSubmit={handleSubmit} noValidate>
-            <div className="field">
-              <label htmlFor="auth-email">Email</label>
+      <section className="panel">
+        <form onSubmit={submit} className="form">
+          <label className="field">
+            <span className="field-label">Server name</span>
+            <input
+              className="input"
+              value={serverName}
+              onChange={(e) => setServerName(e.target.value)}
+              placeholder="e.g. Astral Community"
+              maxLength={80}
+              required
+            />
+          </label>
+          <div className="form-row">
+            <label className="field">
+              <span className="field-label">Expires after</span>
+              <select className="input" value={expiry} onChange={(e) => setExpiry(Number(e.target.value))}>
+                {EXPIRY_OPTIONS.map((o) => (
+                  <option key={o.hours} value={o.hours}>{o.label}</option>
+                ))}
+              </select>
+            </label>
+            <label className="field">
+              <span className="field-label">Max uses <span className="muted">(empty = unlimited)</span></span>
               <input
-                ref={emailRef}
-                id="auth-email"
-                name="email"
-                type="email"
-                autoComplete="email"
-                inputMode="email"
-                placeholder="you@example.com"
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-                aria-invalid={Boolean(fieldErrors.email)}
-                aria-describedby={fieldErrors.email ? 'auth-email-error' : undefined}
+                className="input"
+                type="number"
+                min="1"
+                value={maxUses}
+                onChange={(e) => setMaxUses(e.target.value)}
+                placeholder="Unlimited"
               />
-              {fieldErrors.email ? (
-                <p className="field-error" id="auth-email-error">
-                  {fieldErrors.email}
-                </p>
-              ) : null}
-            </div>
-
-            <div className="field">
-              <label htmlFor="auth-password">Password</label>
-              <div className="password-wrap">
-                <input
-                  ref={passwordRef}
-                  id="auth-password"
-                  name="password"
-                  type={showPassword ? 'text' : 'password'}
-                  autoComplete={isSignup ? 'new-password' : 'current-password'}
-                  placeholder={isSignup ? 'At least 8 characters' : 'Your password'}
-                  value={password}
-                  onChange={(event) => setPassword(event.target.value)}
-                  aria-invalid={Boolean(fieldErrors.password)}
-                  aria-describedby={fieldErrors.password ? 'auth-password-error' : undefined}
-                />
-                <button
-                  type="button"
-                  className="password-toggle"
-                  onClick={() => setShowPassword((current) => !current)}
-                  aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  aria-pressed={showPassword}
-                >
-                  <EyeIcon className="eye-icon" crossed={showPassword} />
-                </button>
-              </div>
-              {fieldErrors.password ? (
-                <p className="field-error" id="auth-password-error">
-                  {fieldErrors.password}
-                </p>
-              ) : null}
-            </div>
-
-            {!isSignup ? (
-              <div className="auth-row">
-                <button
-                  type="button"
-                  className="auth-link"
-                  onClick={handleForgot}
-                  disabled={loading !== null}
-                >
-                  {loading === 'reset' ? 'Sending…' : 'Forgot password?'}
-                </button>
-              </div>
-            ) : null}
-
-            <button
-              type="submit"
-              className="btn btn-dark btn-auth"
-              disabled={loading !== null}
-            >
-              {loading === 'email'
-                ? isSignup
-                  ? 'Creating account…'
-                  : 'Signing in…'
-                : isSignup
-                  ? 'Create account'
-                  : 'Sign in'}
-            </button>
-          </form>
-
-          <p
-            className={`auth-status${status ? ` auth-status-${status.type}` : ''}`}
-            role={status?.type === 'error' ? 'alert' : 'status'}
-            aria-live="polite"
-          >
-            {status ? status.text : ' '}
-          </p>
-
-          <p className="auth-switch">
-            {isSignup ? 'Already have an account?' : 'New to Zeox?'}{' '}
+            </label>
+          </div>
+          <label className="toggle-row">
+            <span>
+              <span className="field-label">Request email access</span>
+              <span className="muted block">Visitors are asked for permission before their email is shared with you.</span>
+            </span>
             <button
               type="button"
-              className="auth-link auth-link-strong"
-              onClick={() => switchMode(isSignup ? 'signin' : 'signup')}
+              role="switch"
+              aria-checked={requestEmail}
+              className={requestEmail ? 'toggle on' : 'toggle'}
+              onClick={() => setRequestEmail(!requestEmail)}
             >
-              {isSignup ? 'Sign in' : 'Create account'}
+              <span className="toggle-knob" />
             </button>
-          </p>
-        </div>
+          </label>
+          {error && <p className="alert alert-error">{error}</p>}
+          <div>
+            <button type="submit" className="btn btn-primary">Create link</button>
+          </div>
+        </form>
 
-        </div>
-        {!isSupabaseConfigured ? (
-          <p className="auth-note">Preview — authentication is not connected yet.</p>
-        ) : null}
-      </div>
+        {created && (
+          <div className="created-box">
+            <p className="field-label">Your verification link for “{created.server_name}”</p>
+            <div className="link-row">
+              <code className="link-code">{verifyUrl(created.token)}</code>
+              <CopyButton text={verifyUrl(created.token)} label="Copy link" />
+              <a className="btn btn-ghost btn-sm" href={`#/verify/${created.token}`}>Open</a>
+            </div>
+          </div>
+        )}
+      </section>
 
-      <SiteFooter navigate={navigate} />
+      <section className="panel">
+        <div className="panel-head"><h2>Your links</h2></div>
+        {links.length === 0 ? (
+          <div className="empty"><p className="muted">No links yet. Create one above.</p></div>
+        ) : (
+          <div className="table-wrap">
+            <table className="table">
+              <thead>
+                <tr><th>Server</th><th>Status</th><th>Uses</th><th>Email access</th><th>Expires</th><th>Link</th><th /></tr>
+              </thead>
+              <tbody>
+                {links.map((link) => (
+                  <tr key={link.id}>
+                    <td className="strong">{link.server_name}</td>
+                    <td><StatusPill status={linkStatus(link)} /></td>
+                    <td>{link.uses}{link.max_uses > 0 ? ` / ${link.max_uses}` : ''}</td>
+                    <td>{link.request_email ? 'Requested' : 'Not requested'}</td>
+                    <td className="muted">{fmtDate(link.expires_at)}</td>
+                    <td><CopyButton text={verifyUrl(link.token)} /></td>
+                    <td className="row-actions">
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        onClick={() => { setLinkDisabled(link.id, !link.disabled); refresh(); }}
+                      >
+                        {link.disabled ? 'Enable' : 'Disable'}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm danger"
+                        onClick={() => { if (window.confirm(`Delete the link for “${link.server_name}”?`)) { deleteLink(link.id); refresh(); } }}
+                      >
+                        Delete
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
     </>
   );
 }
 
-function NotFoundPage({ theme, toggleTheme, navigate }) {
+/* ----------------------------- all users ----------------------------- */
+
+function publicRecord(u) {
+  return {
+    id: u.id,
+    name: u.name,
+    discord_id: u.discord_id,
+    email: u.email_shared ? u.email : null,
+    email_shared: u.email_shared,
+    consent: u.consent,
+    ip: u.ip,
+    server_name: u.server_name,
+    link_token: u.link_token,
+    duplicate_ip: u.duplicate_ip,
+    verified_at: u.verified_at,
+  };
+}
+
+function AllUsers() {
+  const [users] = useState(() => listUsers());
+  const [query, setQuery] = useState('');
+  const [selected, setSelected] = useState(null);
+
+  const filtered = users.filter((u) => {
+    const q = query.trim().toLowerCase();
+    if (!q) return true;
+    return [u.name, u.email || '', u.ip, u.server_name, u.discord_id || '']
+      .some((v) => v.toLowerCase().includes(q));
+  });
+
   return (
     <>
-      <header className="nav nav-simple">
-        <Brand navigate={navigate} />
-        <div className="nav-actions">
-          <ThemeToggle theme={theme} onToggle={toggleTheme} />
+      <div className="page-head">
+        <div>
+          <h1>All Users</h1>
+          <p className="muted">Everyone who verified through your links.</p>
         </div>
-      </header>
-      <div className="hero">
-        <h1 className="headline">
-          <span className="headline-muted">Page</span>
-          <span className="headline-strong">Not Found.</span>
-        </h1>
-        <p className="subtext">This page does not exist on Zeox.</p>
-        <InternalLink to="/" navigate={navigate} className="btn btn-dark btn-cta">
-          Back home
-        </InternalLink>
-        <p className="cta-hint" aria-live="polite">
-          {' '}
-        </p>
+        <input
+          className="input search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Search name, email, IP, server…"
+        />
       </div>
-      <SiteFooter navigate={navigate} />
+
+      <section className="panel">
+        {filtered.length === 0 ? (
+          <div className="empty">
+            <p>{users.length === 0 ? 'No verified users yet.' : 'No users match your search.'}</p>
+            {users.length === 0 && <p className="muted">Share a verification link to get started.</p>}
+          </div>
+        ) : (
+          <div className="table-wrap">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>User</th><th>Discord ID</th><th>Email</th><th>IP address</th>
+                  <th>Server</th><th>Consent</th><th>Verified</th><th />
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.map((u) => (
+                  <tr key={u.id}>
+                    <td>
+                      <span className="user-cell">
+                        <span className="avatar">{initials(u.name)}</span>
+                        <span className="strong">{u.name}</span>
+                        {u.duplicate_ip && <span className="pill pill-warn" title="Another account verified from this IP address">Duplicate IP</span>}
+                      </span>
+                    </td>
+                    <td className="mono">{u.discord_id || <span className="muted">—</span>}</td>
+                    <td>{u.email_shared ? u.email : <span className="muted">Not shared</span>}</td>
+                    <td className="mono">{u.ip}</td>
+                    <td>{u.server_name}</td>
+                    <td>
+                      {u.consent === 'agreed' && <span className="pill pill-active">Agreed</span>}
+                      {u.consent === 'declined' && <span className="pill pill-disabled">Declined</span>}
+                      {u.consent === 'not_requested' && <span className="pill pill-expired">Not requested</span>}
+                    </td>
+                    <td className="muted">{fmtDate(u.verified_at)}</td>
+                    <td><button type="button" className="btn btn-ghost btn-sm" onClick={() => setSelected(u)}>Details</button></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      {selected && (
+        <div className="modal-backdrop" onClick={() => setSelected(null)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="User details">
+            <div className="panel-head">
+              <h2>{selected.name}</h2>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSelected(null)}>Close</button>
+            </div>
+            <pre className="json">{JSON.stringify(publicRecord(selected), null, 2)}</pre>
+            <CopyButton text={JSON.stringify(publicRecord(selected), null, 2)} label="Copy JSON" />
+          </div>
+        </div>
+      )}
     </>
   );
 }
 
-const PAGE_TITLES = {
-  '/': 'Zeox — Zeno AI Agent for Luau, Lua, FiveM & LuaJIT',
-  '/login': 'Login — Zeox',
-  ...SECTION_TITLES,
-};
+/* ----------------------------- verify page ---------------------------- */
 
-export default function App() {
-  const [theme, setThemeState] = useState(getInitialTheme);
-  const [route, navigate] = useRoute();
-  const [user, setUser] = useState(null);
-  const [authChecked, setAuthChecked] = useState(!isSupabaseConfigured);
+function VerifyPage({ token }) {
+  const [link] = useState(() => getLinkByToken(token));
+  const [step, setStep] = useState('form'); // form | consent | done
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
 
-  // تطبيق الثيم وحفظه فورًا. ختم الوقت يُكتب عند تغيير المستخدم فقط،
-  // حتى نقارنه بوقت تحديث Supabase ولا تطغى نسخة قديمة على اختيار أحدث.
-  const applyTheme = useCallback((value, { userChange = false } = {}) => {
-    if (value !== 'dark' && value !== 'light') return;
-    setThemeState(value);
-    document.documentElement.dataset.theme = value;
-    document.documentElement.style.colorScheme = value;
-    try {
-      localStorage.setItem('zeox-theme', value);
-      if (userChange) localStorage.setItem('zeox-theme-updated-at', String(Date.now()));
-    } catch (e) {}
-  }, []);
+  const status = linkStatus(link);
 
-  const setTheme = useCallback(
-    (value) => applyTheme(value, { userChange: true }),
-    [applyTheme],
-  );
+  const finish = async (consent) => {
+    setBusy(true);
+    setError('');
+    const ip = await fetchPublicIp();
+    const result = registerVerification({ token, name, email, ip, consent });
+    setBusy(false);
+    if (!result.ok) {
+      setError(result.error);
+      setStep('form');
+      return;
+    }
+    setStep('done');
+  };
 
-  useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-    document.documentElement.style.colorScheme = theme;
-    try {
-      localStorage.setItem('zeox-theme', theme);
-    } catch (e) {}
-  }, [theme]);
-
-  // مزامنة الثيم بين تبويبات المتصفح فورًا
-  useEffect(() => {
-    const onStorage = (event) => {
-      if (event.key === 'zeox-theme') applyTheme(event.newValue);
-    };
-    window.addEventListener('storage', onStorage);
-    return () => window.removeEventListener('storage', onStorage);
-  }, [applyTheme]);
-
-  useEffect(() => {
-    document.title = PAGE_TITLES[route] || 'Zeox — Zeno AI Agent';
-  }, [route]);
-
-  useEffect(() => {
-    if (!isSupabaseConfigured) return undefined;
-    let mounted = true;
-    supabase.auth.getSession().then(({ data }) => {
-      if (!mounted) return;
-      setUser(data.session?.user ?? null);
-      setAuthChecked(true);
-    });
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
-      setUser(session?.user ?? null);
-      setAuthChecked(true);
-    });
-    return () => {
-      mounted = false;
-      listener.subscription.unsubscribe();
-    };
-  }, []);
-
-  const toggleTheme = useCallback(
-    () => setTheme(theme === 'dark' ? 'light' : 'dark'),
-    [setTheme, theme],
-  );
+  const submitForm = (e) => {
+    e.preventDefault();
+    setError('');
+    if (!name.trim()) { setError('Please enter your name.'); return; }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) { setError('Please enter a valid email address.'); return; }
+    if (link.request_email) setStep('consent');
+    else finish('not_requested');
+  };
 
   return (
-    <main className="page">
-      <section className={`card${sectionFromRoute(route) ? ' card-dash' : ''}`}>
-        <PixelCanvas theme={theme} />
-        <div
-          className="page-transition"
-          key={sectionFromRoute(route) ? 'dashboard' : route}
-        >
-        {route === '/' ? (
-          <HomePage theme={theme} toggleTheme={toggleTheme} navigate={navigate} user={user} />
-        ) : route === '/login' ? (
-          <LoginPage theme={theme} toggleTheme={toggleTheme} navigate={navigate} />
-        ) : sectionFromRoute(route) ? (
-          <DashboardApp
-            route={route}
-            navigate={navigate}
-            theme={theme}
-            setTheme={setTheme}
-            toggleTheme={toggleTheme}
-            user={user}
-            authChecked={authChecked}
-          />
+    <div className="verify-wrap">
+      <div className="verify-card">
+        <a className="brand brand-center" href="#/dashboard">
+          <span className="brand-mark" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+              <path d="M12 3l7 3v5c0 4.6-3 8.4-7 10-4-1.6-7-5.4-7-10V6l7-3z" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
+              <path d="M9 12l2 2 4-4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </span>
+          <span className="brand-name dark">Verify</span>
+        </a>
+
+        {status !== 'active' && step !== 'done' ? (
+          <div className="verify-body center">
+            <h1>Link unavailable</h1>
+            <p className="muted">
+              {status === 'not_found' && 'This verification link does not exist.'}
+              {status === 'disabled' && 'This verification link has been disabled by the server owner.'}
+              {status === 'expired' && 'This verification link has expired. Ask the server owner for a new one.'}
+              {status === 'exhausted' && 'This verification link has reached its maximum number of uses.'}
+            </p>
+          </div>
+        ) : step === 'done' ? (
+          <div className="verify-body center">
+            <span className="success-mark" aria-hidden="true">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none">
+                <path d="M5 12.5l4.5 4.5L19 7.5" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </span>
+            <h1>You are verified</h1>
+            <p className="muted">Your verification for <strong>{link.server_name}</strong> is complete. You can close this page.</p>
+          </div>
+        ) : step === 'consent' ? (
+          <div className="verify-body">
+            <h1>Email access request</h1>
+            <p className="consent-text">
+              The owner of server <strong>“{link.server_name}”</strong> wants access to your email address.
+              Your email and IP address will be visible to the server owner for verification and anti-abuse purposes.
+            </p>
+            <p className="muted">
+              If you disagree, you will still be verified and your email will not be shared.
+            </p>
+            {error && <p className="alert alert-error">{error}</p>}
+            <div className="consent-actions">
+              <button type="button" className="btn btn-primary btn-block" disabled={busy} onClick={() => finish('agreed')}>
+                {busy ? 'Verifying…' : 'Agree'}
+              </button>
+              <button type="button" className="btn btn-secondary btn-block" disabled={busy} onClick={() => finish('declined')}>
+                Disagree
+              </button>
+            </div>
+          </div>
         ) : (
-          <NotFoundPage theme={theme} toggleTheme={toggleTheme} navigate={navigate} />
+          <div className="verify-body">
+            <h1>Verify for {link.server_name}</h1>
+            <p className="muted">Register below to complete your verification.</p>
+
+            <button type="button" className="btn btn-secondary btn-block" disabled title="Discord login is not connected yet">
+              Continue with Discord
+            </button>
+            <p className="muted small center">Discord login will be available once the database is connected.</p>
+
+            <div className="divider"><span>or register with email</span></div>
+
+            <form onSubmit={submitForm} className="form">
+              <label className="field">
+                <span className="field-label">Name</span>
+                <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" autoComplete="name" required />
+              </label>
+              <label className="field">
+                <span className="field-label">Email</span>
+                <input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" autoComplete="email" required />
+              </label>
+              {error && <p className="alert alert-error">{error}</p>}
+              <button type="submit" className="btn btn-primary btn-block" disabled={busy}>
+                {busy ? 'Verifying…' : 'Continue'}
+              </button>
+            </form>
+          </div>
         )}
-        </div>
-      </section>
-    </main>
+      </div>
+      <p className="verify-foot muted">Protected by Verify</p>
+    </div>
+  );
+}
+
+/* --------------------------------- app -------------------------------- */
+
+export default function App() {
+  const route = useRoute();
+  if (route.page === 'verify') return <VerifyPage token={route.token} />;
+  return (
+    <Shell page={route.page}>
+      {route.page === 'dashboard' && <Dashboard />}
+      {route.page === 'create' && <CreateLink />}
+      {route.page === 'users' && <AllUsers />}
+    </Shell>
   );
 }
