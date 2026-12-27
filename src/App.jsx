@@ -170,7 +170,7 @@ function BrandMark({ variant = 'dark', large = false }) {
   return (
     <img
       className={large ? 'brand-logo brand-logo-large' : 'brand-logo'}
-      src={variant === 'light' ? '/logo.png' : '/logo-dark.png'}
+      src={variant === 'light' ? '/logo.svg' : '/logo-dark.svg'}
       alt=""
       aria-hidden="true"
     />
