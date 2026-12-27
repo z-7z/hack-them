@@ -18,15 +18,22 @@ const anonKey = env.VITE_SUPABASE_ANON_KEY;
 
 export const isProductionBuild = Boolean(env.PROD);
 
+// PKCE flow is required: the app uses hash routing (#/dashboard,
+// #/verify/<token>), and the default implicit flow returns OAuth tokens
+// in the URL hash, colliding with the route so the session is never
+// detected and Discord login silently lands back on the login page.
+// With PKCE, OAuth returns ?code=... in the query string, supabase-js
+// exchanges it (detectSessionInUrl) and the hash route survives.
+export const SUPABASE_AUTH_OPTIONS = {
+  persistSession: true,
+  autoRefreshToken: true,
+  detectSessionInUrl: true,
+  flowType: 'pkce',
+};
+
 export const supabase =
   url && anonKey
-    ? createClient(url, anonKey, {
-        auth: {
-          persistSession: true,
-          autoRefreshToken: true,
-          detectSessionInUrl: true,
-        },
-      })
+    ? createClient(url, anonKey, { auth: SUPABASE_AUTH_OPTIONS })
     : null;
 export const isSupabaseConfigured = Boolean(supabase);
 

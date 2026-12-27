@@ -24,6 +24,7 @@ import {
   needsSupabaseConfig,
   SUPABASE_CONFIG_ERROR,
 } from './supabase.js';
+import { consumeAuthCallbackError } from './auth-callback.js';
 
 const VISITOR_TOKEN_KEY = 'verify_visitor_token';
 const PENDING_TOKEN_KEY = 'verify_pending_token';
@@ -574,7 +575,7 @@ function AllUsers() {
 
 /* ----------------------------- verify page ---------------------------- */
 
-function VerifyPage({ token }) {
+function VerifyPage({ token, authError = '' }) {
   const [link, setLink] = useState(null);
   const [linkLoaded, setLinkLoaded] = useState(false);
   const [linkError, setLinkError] = useState('');
@@ -588,7 +589,9 @@ function VerifyPage({ token }) {
   const [step, setStep] = useState('form'); // form | consent | done
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
-  const [error, setError] = useState('');
+  // Surface a Discord OAuth callback error instead of silently
+  // returning to the form.
+  const [error, setError] = useState(authError);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -820,11 +823,13 @@ function VerifyPage({ token }) {
 
 /* ------------------------------ owner login ----------------------------- */
 
-function OwnerLogin() {
+function OwnerLogin({ authError = '' }) {
   const [mode, setMode] = useState('signin'); // signin | signup
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [error, setError] = useState('');
+  // Surface a Discord OAuth callback error instead of silently
+  // returning to the login page.
+  const [error, setError] = useState(authError);
   const [info, setInfo] = useState('');
   const [busy, setBusy] = useState(false);
   const isSignup = mode === 'signup';
@@ -953,6 +958,9 @@ export default function App() {
   const route = useRoute();
   const [ownerUser, setOwnerUser] = useState(undefined);
   const [authError, setAuthError] = useState('');
+  // Read (and strip) any Supabase/Discord callback error from the URL
+  // once, so a failed Discord login shows its real reason.
+  const [callbackError] = useState(() => consumeAuthCallbackError());
 
   useEffect(() => {
     if (!isSupabaseConfigured) return undefined;
@@ -972,7 +980,7 @@ export default function App() {
   // Production without Supabase env: clear error, never a fake local site.
   if (needsSupabaseConfig) return <ConfigErrorScreen />;
 
-  if (route.page === 'verify') return <VerifyPage token={route.token} />;
+  if (route.page === 'verify') return <VerifyPage token={route.token} authError={callbackError} />;
 
   // Login is mandatory for Dashboard / Create Link / All Users whenever
   // Supabase is configured (always, in production).
@@ -996,7 +1004,7 @@ export default function App() {
             <p className="alert alert-error">{authError}</p>
           </div>
         )}
-        <OwnerLogin />
+        <OwnerLogin authError={callbackError} />
       </>
     );
   }

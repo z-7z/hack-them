@@ -207,3 +207,59 @@ test('registerVerification surfaces the real RPC error message', async () => {
     __setSupabaseClientForTests(null);
   }
 });
+
+/* ---- Discord OAuth callback: PKCE + hash routing ---- */
+import { parseAuthCallback, cleanAuthErrorUrl } from '../src/auth-callback.js';
+import { SUPABASE_AUTH_OPTIONS } from '../src/supabase.js';
+
+test('auth client uses PKCE so OAuth returns ?code= and hash routes survive', () => {
+  assert.equal(SUPABASE_AUTH_OPTIONS.flowType, 'pkce');
+  assert.equal(SUPABASE_AUTH_OPTIONS.detectSessionInUrl, true);
+  assert.equal(SUPABASE_AUTH_OPTIONS.persistSession, true);
+});
+
+test('PKCE callback: code in query, hash route preserved, no error', () => {
+  const parsed = parseAuthCallback('https://zeox.xyz/?code=abc123#/dashboard');
+  assert.equal(parsed.code, 'abc123');
+  assert.equal(parsed.message, null);
+  const verify = parseAuthCallback('https://zeox.xyz/?code=xyz#/verify/Token123');
+  assert.equal(verify.code, 'xyz');
+  assert.equal(verify.message, null);
+});
+
+test('callback error in query is surfaced with its description', () => {
+  const parsed = parseAuthCallback(
+    'https://zeox.xyz/?error=access_denied&error_code=oauth_error&error_description=User+cancelled+login#/dashboard',
+  );
+  assert.equal(parsed.error, 'access_denied');
+  assert.match(parsed.message, /Discord login failed: User cancelled login/);
+});
+
+test('callback error in hash fragment is surfaced (implicit/provider errors)', () => {
+  const parsed = parseAuthCallback(
+    'https://zeox.xyz/#error=server_error&error_description=Unable+to+exchange+external+code',
+  );
+  assert.match(parsed.message, /Unable to exchange external code/);
+});
+
+test('hash routes are not mistaken for auth parameters', () => {
+  for (const url of ['https://zeox.xyz/#/dashboard', 'https://zeox.xyz/#/verify/AbC123', 'https://zeox.xyz/']) {
+    assert.equal(parseAuthCallback(url).message, null);
+    assert.equal(parseAuthCallback(url).code, null);
+  }
+});
+
+test('cleaning error params preserves hash route and PKCE code', () => {
+  assert.equal(
+    cleanAuthErrorUrl('https://zeox.xyz/?error=access_denied&error_description=Nope#/verify/AbC123'),
+    'https://zeox.xyz/#/verify/AbC123',
+  );
+  assert.equal(
+    cleanAuthErrorUrl('https://zeox.xyz/?code=abc123&error=x#/dashboard'),
+    'https://zeox.xyz/?code=abc123#/dashboard',
+  );
+  assert.equal(
+    cleanAuthErrorUrl('https://zeox.xyz/#error=server_error&error_description=Boom'),
+    'https://zeox.xyz/#/dashboard',
+  );
+});
