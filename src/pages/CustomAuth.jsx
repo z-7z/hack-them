@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react';
 import {
+  buildCustomAuthUrl,
+  claimCustomDiscord,
   DISCORD_EXCHANGE_REDIRECT_URI,
   deleteMyBot,
+  getCurrentSessionUser,
   getMyBot,
   saveMyBot,
 } from '../data.js';
@@ -22,6 +25,9 @@ export function CustomAuth({ subscription = null }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
+  const [testBusy, setTestBusy] = useState(false);
+  const [testResult, setTestResult] = useState(null);
+  const [testError, setTestError] = useState('');
 
   const refresh = async () => {
     try {
@@ -34,6 +40,54 @@ export function CustomAuth({ subscription = null }) {
   };
 
   useEffect(() => { refresh(); }, []);
+
+  // Dashboard OAuth2 test return: ?auth_code=... lands here after the
+  // owner authorizes their own application. Claim it once and show
+  // whether the owner's OAuth2 setup actually works.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const authCode = params.get('auth_code');
+    const authError = params.get('auth_error');
+    if (!authCode && !authError) return;
+    params.delete('auth_code');
+    params.delete('auth_error');
+    const qs = params.toString();
+    window.history.replaceState(null, '', `${window.location.pathname}${qs ? `?${qs}` : ''}${window.location.hash}`);
+    if (authError) {
+      setTestError('OAuth2 test failed or was cancelled. Check your Application ID, Secret, and Redirect URI.');
+      return;
+    }
+    let mounted = true;
+    claimCustomDiscord(authCode)
+      .then((profile) => {
+        if (mounted && profile?.discord_id) setTestResult(profile);
+      })
+      .catch((e) => {
+        if (mounted) setTestError(e?.message || 'OAuth2 test failed.');
+      });
+    return () => { mounted = false; };
+  }, []);
+
+  const runTest = async () => {
+    setError('');
+    setTestError('');
+    setTestResult(null);
+    setTestBusy(true);
+    try {
+      const user = await getCurrentSessionUser();
+      if (!user) throw new Error('You must sign in to test your bot.');
+      window.location.href = buildCustomAuthUrl({
+        token: '__test__',
+        applicationId: bot.application_id,
+        origin: window.location.origin,
+        test: true,
+        ownerId: user.id,
+      });
+    } catch (e) {
+      setTestBusy(false);
+      setTestError(e?.message || 'Could not start the OAuth2 test.');
+    }
+  };
 
   const submit = async (e) => {
     e.preventDefault();
@@ -50,7 +104,7 @@ export function CustomAuth({ subscription = null }) {
       setAppId(saved.application_id || '');
       setSecret('');
       setBotToken('');
-      setInfo('Saved. Your verification links now show "Run Your Auth" with your bot.');
+      setInfo('Saved. Your verification links now show "Login With Discord" with your bot.');
     } catch (err) {
       setError(err?.message || 'Could not save your bot.');
     } finally {
@@ -98,8 +152,8 @@ export function CustomAuth({ subscription = null }) {
           <h2>Custom Auth is Premium</h2>
           <p className="muted">
             Add your own Discord bot (Application ID + OAuth Secret) so visitors
-            verify through your application with the "Run Your Auth" button and
-            the smart captcha. The Free plan uses the shared Verify Discord login.
+            verify through your application with the "Login With Discord" button.
+            The Free plan uses the shared Verify Discord login.
           </p>
           <a className="btn btn-primary" href="#/subscription">View Premium</a>
         </section>
@@ -185,13 +239,40 @@ export function CustomAuth({ subscription = null }) {
           </section>
 
           <section className="panel">
+            <div className="panel-head">
+              <h2>Test your OAuth2</h2>
+            </div>
+            <p className="muted">
+              Not sure your bot details work? Run a live test: you will be sent to
+              Discord to authorize your own application, then come back here with
+              the result.
+            </p>
+            {testResult && (
+              <p className="alert alert-success">
+                OAuth2 works — connected as {testResult.username || 'unknown user'} (Discord ID {testResult.discord_id})
+                {testResult.email ? `, email ${testResult.email}` : ''}.
+              </p>
+            )}
+            {testError && <p className="alert alert-error">{testError}</p>}
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={!bot?.configured || testBusy}
+              onClick={runTest}
+            >
+              {testBusy ? 'Opening Discord…' : 'Run Your Auth'}
+            </button>
+            {!bot?.configured && <p className="muted small">Save your bot first, then run the test.</p>}
+          </section>
+
+          <section className="panel">
             <h2>How to get these from Discord</h2>
             <ol className="steps">
               <li>Go to the Discord Developer Portal → Applications → New Application (your bot).</li>
               <li>Open <strong>OAuth2</strong> and copy the <strong>Application ID</strong> and <strong>Client Secret</strong>.</li>
               <li>In <strong>OAuth2 → Redirects</strong>, add the Redirect URI shown above.</li>
               <li>(Optional) Open <strong>Bot</strong> and copy the token if you want it stored.</li>
-              <li>Paste the values here and save. Visitors on your links then tap <strong>Run Your Auth</strong>, sign in with your application, pass the smart captcha, and are verified.</li>
+              <li>Paste the values here, save, and run the test above. Visitors on your links then tap <strong>Login With Discord</strong> and sign in with your application to get verified.</li>
             </ol>
           </section>
         </>
