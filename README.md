@@ -70,19 +70,22 @@ zeox.xyz dashboard keeps working either way.
   on Dashboard / Create Link, with live preview — presets
   (Default/Dark/Light), accent/background/card/text colors (validated
   hex), logo + background image URLs (https only), custom title,
-  description, button text, and custom HTML/CSS (max 20 KB). Custom
-  HTML is decorative only: it renders inside a sandboxed iframe
-  (`sandbox=""`, no scripts) with a strict CSP, below a **fixed visitor
-  warning** ("Only continue if you trust this server. Never enter your
-  details on a verification link from an unknown server.") and outside
-  the fixed sign-in/consent card, so custom code cannot hide, overlay,
-  or replace them. The editor explains this split ("What you can
-  customize" vs "Fixed by Verify"), labels each part in the live
-  preview, and offers an **Insert starter template** button: a
-  commented, sectioned template (header/logo, title, description,
-  custom content) with `{{server_name}}`, `{{title}}`, and
+  description, button text, and custom HTML/CSS (max 20 KB). The
+  custom HTML is a **full-page design layer**: it fills the whole
+  viewport (edge to edge, like a landing page) inside a sandboxed
+  iframe (`sandbox=""`, no scripts, pointer-events disabled) with a
+  strict CSP, layered behind a **fixed visitor warning** ("Only
+  continue if you trust this server. Never enter your details on a
+  verification link from an unknown server.") and the fixed
+  sign-in/consent card, so custom code cannot hide, overlay, replace,
+  or click-capture them. The editor explains this split ("What you
+  can customize" vs "Fixed by Verify"), labels each part in the live
+  preview (which mirrors the full-page layout), and offers an
+  **Insert starter template** button: a commented, sectioned
+  full-page template (header/logo, big title, description, custom
+  content, footer) with `{{server_name}}`, `{{title}}`, and
   `{{description}}` placeholders, replaced with HTML-escaped values
-  when the block renders. Inserting never deletes existing code — the
+  when the layer renders. Inserting never deletes existing code — the
   template is appended below it. An AI agent that scans custom code is planned; until
   then the sandbox is the boundary. Style is stored as
   `verify_links.style` (jsonb); if that column is missing in
@@ -175,6 +178,18 @@ public by design, embedded in the browser bundle anyway, and protected
 by RLS — so the production build stays configured even without dashboard
 env vars. **Never** put the `service_role` key in frontend code, host
 frontend variables, or any committed file.
+
+## Code structure
+
+- `src/App.jsx` — router/composition only (hash routing + auth gate).
+- `src/pages/` — Landing, Login, Dashboard, CreateLink, AllUsers, VerifyPage.
+- `src/components/` — Shell (sidebar/mobile nav), StyleEditor (custom
+  style editor + preview + warning), ui (shared small pieces/helpers).
+- `src/data.js` — storage/auth data layer (Supabase + local fallback).
+- `src/link-style.js` — style validation, presets, starter template,
+  sandboxed full-page layer builder. `src/config.js`, `src/zip.js`,
+  `src/users-export.js`, `src/routing.js`, `src/auth-callback.js`,
+  `src/session-keys.js`, `src/admins.js`, `src/supabase.js` — focused helpers.
 
 ## Run locally
 

@@ -1,0 +1,306 @@
+import { useEffect, useState } from 'react';
+import {
+  captureDiscordIdentity,
+  fetchPublicIp,
+  getCurrentSessionUser,
+  getLinkByToken,
+  linkStatus,
+  registerVerification,
+  signInWithDiscord,
+  signOutVisitorSession,
+} from '../data.js';
+import {
+  EMAIL_ACCESS_TEXT,
+  EMAIL_ACCESS_TITLE,
+  isLightColor,
+  normalizeStyle,
+  styleCssVars,
+} from '../link-style.js';
+import { isSupabaseConfigured } from '../supabase.js';
+import { BrandMark } from '../components/ui.jsx';
+import { CustomHtmlFrame, VisitorWarning } from '../components/StyleEditor.jsx';
+import { PENDING_TOKEN_KEY, VISITOR_TOKEN_KEY } from '../session-keys.js';
+
+/* Public verification page. The custom HTML design fills the whole
+   viewport behind the fixed warning (top) and the fixed sign-in /
+   consent card (center); it cannot hide or click-capture them. */
+
+export function VerifyPage({ token, authError = '' }) {
+  const [link, setLink] = useState(null);
+  const [linkLoaded, setLinkLoaded] = useState(false);
+  const [linkError, setLinkError] = useState('');
+  const [reload, setReload] = useState(0);
+  const [discordId, setDiscordId] = useState(null);
+  // 'visitor' = this session came from Discord OAuth started on this link;
+  // 'existing' = a session already existed before opening the link (likely
+  // the owner) and must not be silently replaced.
+  const [sessionKind, setSessionKind] = useState(null);
+  const [sessionEmail, setSessionEmail] = useState('');
+  const [step, setStep] = useState('form'); // form | consent | done
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  // Surface a Discord OAuth callback error instead of silently
+  // returning to the form.
+  const [error, setError] = useState(authError);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let mounted = true;
+    setLinkLoaded(false);
+    setLinkError('');
+    getLinkByToken(token)
+      .then((row) => {
+        if (!mounted) return;
+        setLink(row);
+        setLinkLoaded(true);
+      })
+      .catch((e) => {
+        if (!mounted) return;
+        setLink(null);
+        setLinkError(e?.message || 'Could not load this verification link.');
+        setLinkLoaded(true);
+      });
+    return () => { mounted = false; };
+  }, [token, reload]);
+
+  // Work out whose session this is, and prefill from Discord after OAuth.
+  useEffect(() => {
+    let mounted = true;
+    (async () => {
+      try {
+        const user = await getCurrentSessionUser();
+        if (!mounted) return;
+        if (!user) { setSessionKind(null); return; }
+        const visitorToken = sessionStorage.getItem(VISITOR_TOKEN_KEY);
+        if (visitorToken === token) {
+          setSessionKind('visitor');
+          const identity = await captureDiscordIdentity();
+          if (!mounted || !identity) return;
+          setDiscordId(identity.discord_id);
+          if (identity.name) setName((c) => c || identity.name);
+          if (identity.email) setEmail((c) => c || identity.email);
+        } else {
+          setSessionKind('existing');
+          setSessionEmail(user.email || '');
+        }
+      } catch (e) {
+        if (mounted) setError(e?.message || 'Could not check your session.');
+      }
+    })();
+    return () => { mounted = false; };
+  }, [token]);
+
+  const startDiscord = async () => {
+    setError('');
+    try {
+      sessionStorage.setItem(VISITOR_TOKEN_KEY, token);
+      sessionStorage.setItem(PENDING_TOKEN_KEY, token);
+      // Return to the CURRENT origin's verify route (not the link origin),
+      // so Discord login works whether the visitor opened the link on
+      // api.desv.online or zeox.xyz. Both origins must be in Supabase's
+      // redirect allow-list.
+      const { error } = await signInWithDiscord(
+        `${window.location.origin}${window.location.pathname}#/verify/${token}`,
+      );
+      if (error) setError(error.message);
+    } catch (e) {
+      setError(e?.message || 'Discord login failed.');
+    }
+  };
+
+  const status = linkStatus(link);
+
+  const finish = async (consent) => {
+    setBusy(true);
+    setError('');
+    const ip = await fetchPublicIp();
+    const result = await registerVerification({ token, name, email, discord_id: discordId, ip, consent });
+    setBusy(false);
+    if (!result.ok) {
+      setError(result.error);
+      setStep('form');
+      return;
+    }
+    // A visitor Discord session must never become the owner session:
+    // sign it out now that verification is stored.
+    if (sessionKind === 'visitor') {
+      try { await signOutVisitorSession(); } catch { /* success already stored */ }
+      sessionStorage.removeItem(VISITOR_TOKEN_KEY);
+      sessionStorage.removeItem(PENDING_TOKEN_KEY);
+      setSessionKind(null);
+      setDiscordId(null);
+    }
+    setStep('done');
+  };
+
+  const submitForm = (e) => {
+    e.preventDefault();
+    setError('');
+    if (!name.trim()) { setError('Please enter your name.'); return; }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) { setError('Please enter a valid email address.'); return; }
+    if (link.request_email) setStep('consent');
+    else finish('not_requested');
+  };
+
+  const pageStyle = normalizeStyle(link?.style);
+  const themed = Boolean(link);
+  const hasCustomHtml = themed && Boolean(pageStyle.custom_html && pageStyle.custom_html.trim());
+  return (
+    <div
+      className={
+        themed
+          ? `verify-wrap verify-themed${hasCustomHtml ? ' has-custom-html' : ''}`
+          : 'verify-wrap'
+      }
+      style={themed ? {
+        ...styleCssVars(pageStyle),
+        backgroundColor: pageStyle.background,
+        backgroundImage: pageStyle.background_image_url
+          ? `url(${pageStyle.background_image_url})`
+          : undefined,
+      } : undefined}
+    >
+      {/* Full-page custom design layer: fixed behind everything,
+          pointer-events disabled, sandboxed with no scripts. */}
+      {hasCustomHtml && (
+        <CustomHtmlFrame
+          html={pageStyle.custom_html}
+          placeholders={{
+            server_name: link.server_name,
+            title: pageStyle.title || `Verify for ${link.server_name}`,
+            description: pageStyle.description || 'Register below to complete your verification.',
+          }}
+        />
+      )}
+      {/* Fixed warning: outside/above the custom layer, always visible. */}
+      <VisitorWarning />
+      <div className="verify-card">
+        <a className="brand brand-center" href="#/">
+          {themed && pageStyle.logo_url ? (
+            <img className="verify-logo" src={pageStyle.logo_url} alt="" />
+          ) : (
+            <BrandMark variant={themed && !isLightColor(pageStyle.card) ? 'light' : 'dark'} large />
+          )}
+          <span className="brand-name dark">Verify</span>
+        </a>
+
+        {!linkLoaded ? (
+          <div className="verify-body center">
+            <p className="muted">Loading…</p>
+          </div>
+        ) : linkError && step !== 'done' ? (
+          <div className="verify-body center">
+            <h1>Something went wrong</h1>
+            <p className="alert alert-error">{linkError}</p>
+            <button type="button" className="btn btn-secondary" onClick={() => setReload((n) => n + 1)}>
+              Retry
+            </button>
+          </div>
+        ) : status !== 'active' && step !== 'done' ? (
+          <div className="verify-body center">
+            <h1>Link unavailable</h1>
+            <p className="muted">
+              {status === 'not_found' && 'This verification link does not exist.'}
+              {status === 'disabled' && 'This verification link has been disabled by the server owner.'}
+              {status === 'expired' && 'This verification link has expired. Ask the server owner for a new one.'}
+              {status === 'exhausted' && 'This verification link has reached its maximum number of uses.'}
+            </p>
+          </div>
+        ) : step === 'done' ? (
+          <div className="verify-body center">
+            <span className="success-mark" aria-hidden="true">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none">
+                <path d="M5 12.5l4.5 4.5L19 7.5" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </span>
+            <h1>You are verified</h1>
+            <p className="muted">Your verification for <strong>{link.server_name}</strong> is complete. You can close this page.</p>
+            <p className="muted small">Server owner? Sign in to view this user in All Users.</p>
+            <a className="btn btn-secondary" href="#/users">Owner sign in</a>
+          </div>
+        ) : step === 'consent' ? (
+          <div className="verify-body">
+            <h1>{EMAIL_ACCESS_TITLE}</h1>
+            <p className="muted">{EMAIL_ACCESS_TEXT}</p>
+            <p className="consent-text">
+              The owner of server <strong>“{link.server_name}”</strong> wants access to your email address.
+              Your email and IP address will be visible to the server owner for verification and anti-abuse purposes.
+            </p>
+            <p className="muted">
+              If you disagree, you will still be verified and your email will not be shared.
+            </p>
+            {error && <p className="alert alert-error">{error}</p>}
+            <div className="consent-actions">
+              <button type="button" className="btn btn-primary btn-block" disabled={busy} onClick={() => finish('agreed')}>
+                {busy ? 'Verifying…' : 'Agree'}
+              </button>
+              <button type="button" className="btn btn-secondary btn-block" disabled={busy} onClick={() => finish('declined')}>
+                Disagree
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="verify-body">
+            <h1>{pageStyle.title || `Verify for ${link.server_name}`}</h1>
+            <p className="muted">{pageStyle.description || 'Register below to complete your verification.'}</p>
+
+            {sessionKind === 'existing' ? (
+              <>
+                <p className="alert alert-error">
+                  You are already signed in{sessionEmail ? ` as ${sessionEmail}` : ''} in this
+                  browser. Verifying with Discord would replace that session. Use the
+                  name + email form below to keep it, or sign out first.
+                </p>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-block"
+                  onClick={async () => {
+                    setError('');
+                    try {
+                      await signOutVisitorSession();
+                      setSessionKind(null);
+                      setSessionEmail('');
+                      await startDiscord();
+                    } catch (e) {
+                      setError(e?.message || 'Sign out failed.');
+                    }
+                  }}
+                >
+                  Sign out and continue with Discord
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                className="btn btn-secondary btn-block"
+                disabled={!isSupabaseConfigured || sessionKind === 'visitor'}
+                title={isSupabaseConfigured ? undefined : 'Discord login is not configured yet'}
+                onClick={startDiscord}
+              >
+                {sessionKind === 'visitor' ? 'Connected with Discord' : 'Continue with Discord'}
+              </button>
+            )}
+
+            <div className="divider"><span>or register with email</span></div>
+
+            <form onSubmit={submitForm} className="form">
+              <label className="field">
+                <span className="field-label">Name</span>
+                <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" autoComplete="name" required />
+              </label>
+              <label className="field">
+                <span className="field-label">Email</span>
+                <input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" autoComplete="email" required />
+              </label>
+              {error && <p className="alert alert-error">{error}</p>}
+              <button type="submit" className="btn btn-primary btn-block" disabled={busy}>
+                {busy ? 'Verifying…' : pageStyle.button_text || 'Continue'}
+              </button>
+            </form>
+          </div>
+        )}
+      </div>
+      <p className="verify-foot muted">Protected by Verify</p>
+    </div>
+  );
+}

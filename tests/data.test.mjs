@@ -538,11 +538,15 @@ test('fixed warning + email-access consent constants', () => {
 });
 
 test('starter template: sectioned, commented, placeholders, no scripts, within cap', () => {
-  for (const section of ['HEADER / LOGO AREA', 'TITLE', 'DESCRIPTION', 'YOUR CUSTOM CONTENT', 'NOT YOURS TO EDIT']) {
+  for (const section of ['FULL-PAGE design', 'HEADER / LOGO AREA', 'BIG TITLE', 'DESCRIPTION', 'YOUR CUSTOM CONTENT', 'FOOTER', 'NOT YOURS TO EDIT']) {
     assert.ok(STARTER_TEMPLATE.includes(section), `template missing section ${section}`);
   }
   for (const placeholder of TEMPLATE_PLACEHOLDERS) {
     assert.ok(STARTER_TEMPLATE.includes(placeholder), `template missing ${placeholder}`);
+  }
+  // Full-page layout: fills the viewport like a landing page.
+  for (const marker of ['min-height: 100vh', 'width: 100vw', 'class="page"', 'class="hero"', 'class="footer"']) {
+    assert.ok(STARTER_TEMPLATE.includes(marker), `template missing full-page marker ${marker}`);
   }
   assert.equal(/<script/i.test(STARTER_TEMPLATE), false);
   assert.equal(validateStyle({ custom_html: STARTER_TEMPLATE }).ok, true);
@@ -578,25 +582,52 @@ test('placeholders are replaced with HTML-escaped values only', () => {
 
 test('guide lists customizable vs fixed parts; editor shows guide, template button, preview labels', () => {
   assert.ok(CUSTOMIZABLE_PARTS.some((p) => /Logo/.test(p)));
-  assert.ok(CUSTOMIZABLE_PARTS.some((p) => /Custom HTML\/CSS block/.test(p)));
+  assert.ok(CUSTOMIZABLE_PARTS.some((p) => /Custom HTML\/CSS full-page design layer/.test(p)));
   assert.ok(FIXED_PARTS.some((p) => /Unknown-server warning/.test(p)));
   assert.ok(FIXED_PARTS.some((p) => /Request email access/.test(p)));
   assert.ok(FIXED_PARTS.some((p) => /sign-in/.test(p)));
-  const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8');
+  const editor = readFileSync(new URL('../src/components/StyleEditor.jsx', import.meta.url), 'utf8');
   for (const text of [
     'What you can customize',
     'Fixed by Verify',
     'Insert starter template',
-    'Your custom block',
+    'Your full-page design',
     'Fixed: warning',
     'Fixed: sign-in & consent',
+    'preview-frame-full',
   ]) {
-    assert.ok(app.includes(text), `App.jsx missing "${text}"`);
+    assert.ok(editor.includes(text), `StyleEditor.jsx missing "${text}"`);
   }
   // Preview labels are editor-only: the visitor page renders the warning
   // and frame directly, without PreviewPart.
-  const visitor = app.slice(app.indexOf('function VerifyPage'));
+  const visitor = readFileSync(new URL('../src/pages/VerifyPage.jsx', import.meta.url), 'utf8');
   assert.equal(visitor.includes('PreviewPart'), false);
+  assert.ok(visitor.includes('has-custom-html'));
+  assert.ok(visitor.includes('CustomHtmlFrame'));
+});
+
+test('custom layer fills the viewport behind warning + card; code is split into files', () => {
+  const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
+  const full = css.slice(css.indexOf('.custom-html-fullpage'));
+  assert.match(full, /position: fixed/);
+  assert.match(full, /inset: 0/);
+  assert.match(full, /width: 100%/);
+  assert.match(full, /height: 100%/);
+  assert.match(full, /z-index: 0/);
+  assert.match(css, /\.custom-html-frame \{[^}]*pointer-events: none/);
+  assert.match(css, /\.visitor-warning \{[^}]*z-index: 3/);
+  assert.match(css, /\.has-custom-html \.verify-card \{[^}]*z-index: 2/);
+  assert.match(css, /\.preview-frame-full \{[^}]*position: absolute;[^}]*inset: 0/);
+  // App.jsx is router/composition only; pages/components are separate.
+  const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8');
+  assert.ok(app.split('\n').length < 200, 'App.jsx should stay composition-only');
+  for (const file of [
+    '../src/pages/Landing.jsx', '../src/pages/Login.jsx', '../src/pages/Dashboard.jsx',
+    '../src/pages/CreateLink.jsx', '../src/pages/AllUsers.jsx', '../src/pages/VerifyPage.jsx',
+    '../src/components/Shell.jsx', '../src/components/StyleEditor.jsx', '../src/components/ui.jsx',
+  ]) {
+    assert.ok(readFileSync(new URL(file, import.meta.url), 'utf8').length > 200, `${file} missing/small`);
+  }
 });
 
 test('presets apply colors and keep texts/custom HTML; CSS vars follow style', () => {

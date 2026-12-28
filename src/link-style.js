@@ -2,11 +2,12 @@
 //
 // Safety model (public beta, until the planned AI code-scanner agent):
 // - Colors / texts / image URLs are structured fields, validated here.
-// - Custom HTML/CSS is decorative only and renders inside a sandboxed
-//   iframe (sandbox="" — no scripts, no same-origin access) with a strict
-//   CSP. The fixed visitor warning and the fixed auth/consent card live
-//   OUTSIDE that iframe in normal page flow, so custom code cannot hide,
-//   overlay, or replace them.
+// - Custom HTML/CSS is a decorative FULL-PAGE design layer: it fills the
+//   whole viewport inside a sandboxed iframe (sandbox="" — no scripts,
+//   no same-origin access) with a strict CSP, fixed behind everything
+//   with pointer-events disabled. The fixed visitor warning and the
+//   fixed auth/consent card live OUTSIDE that iframe, layered above it,
+//   so custom code cannot hide, overlay, replace, or click-capture them.
 // - Nothing is silently stripped: invalid values produce clear errors in
 //   the editor; when rendering a stored style, invalid values fall back
 //   to the defaults instead of breaking the verify page.
@@ -194,6 +195,14 @@ function accentTextColor(hex) {
   return luminance > 0.6 ? '#111113' : '#ffffff';
 }
 
+/** True when a hex color is light (for choosing logo variant on card). */
+export function isLightColor(hex) {
+  const normalized = normalizeHexColor(hex);
+  if (!normalized) return true;
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(normalized.slice(i, i + 2), 16) / 255);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.6;
+}
+
 /** CSS variables for the verify page / preview, from a normalized style. */
 export function styleCssVars(style) {
   const s = normalizeStyle(style);
@@ -213,7 +222,7 @@ export const CUSTOMIZABLE_PARTS = [
   'Logo and background image (https URLs)',
   'Colors: accent, background, card, and text',
   'Title, description, and button text',
-  'Custom HTML/CSS block (decorative, sandboxed, no scripts)',
+  'Custom HTML/CSS full-page design layer (fills the whole page behind the card, sandboxed, no scripts)',
 ];
 
 /** Parts Verify always renders itself; custom code cannot change them. */
@@ -224,52 +233,90 @@ export const FIXED_PARTS = [
   'Verification submit and duplicate checks',
 ];
 
-/** Placeholders replaced (HTML-escaped) inside the custom HTML block. */
+/** Placeholders replaced (HTML-escaped) inside the custom HTML layer. */
 export const TEMPLATE_PLACEHOLDERS = ['{{server_name}}', '{{title}}', '{{description}}'];
 
 /**
- * Commented starter template for the custom HTML block. Section comments
- * show the client exactly which part they are editing. The verification
- * parts (warning, sign-in, consent, submit) are NOT in here on purpose:
- * Verify renders them fixed, outside this block.
+ * Commented full-page starter template. The custom layer fills the
+ * ENTIRE viewport (like a landing page background/hero), while Verify
+ * renders the warning (top) and the sign-in / consent card (center)
+ * fixed above it. Section comments show the client which part they
+ * are editing; the verification parts are NOT in here on purpose.
  */
 export const STARTER_TEMPLATE = `<!-- ============================================================
-     Your custom block for {{server_name}}
-     This block is decorative only. It appears between the fixed
-     warning (top) and the fixed sign-in / consent card (below).
-     You cannot add scripts, forms, or buttons that submit here.
+     FULL-PAGE design for {{server_name}}
+     This code fills the WHOLE page, edge to edge, behind the
+     verification card. Verify always shows these fixed parts
+     ABOVE your design, and you cannot hide or move them:
+       - the unknown-server warning (top)
+       - the sign-in / consent card (center)
+     Tip: keep the center of the page calm so the card stays
+     readable. Put your big visuals at the top, sides, bottom.
+     No scripts, forms, or submit buttons work in here.
      ============================================================ -->
+<style>
+  * { box-sizing: border-box; }
+  .page {
+    min-height: 100vh;
+    width: 100vw;
+    display: flex;
+    flex-direction: column;
+    background: #101012;
+    color: #f4f4f5;
+    overflow: hidden;
+  }
+  .hero { padding: 150px 6vw 24px; max-width: 760px; } /* top space clears the fixed warning */
+  .hero h1 { font-size: clamp(34px, 6vw, 64px); line-height: 1.05; margin: 14px 0 12px; }
+  .hero p { font-size: clamp(15px, 2vw, 19px); line-height: 1.6; opacity: .78; margin: 0; }
+  .badge {
+    display: inline-block; padding: 5px 12px; border: 1px solid #f4f4f5;
+    border-radius: 999px; font-size: 12px; letter-spacing: .12em;
+    text-transform: uppercase;
+  }
+  .spacer { flex: 1; }
+  .footer {
+    padding: 20px 6vw 28px; display: flex; justify-content: space-between;
+    gap: 16px; flex-wrap: wrap; font-size: 13px; opacity: .65;
+  }
+  @media (max-width: 640px) {
+    .hero { padding: 138px 20px 16px; }
+    .hero h1 { font-size: 34px; }
+    .footer { padding: 16px 20px 22px; }
+  }
+</style>
 
-<!-- 1) HEADER / LOGO AREA
-     Put your server logo image here (https link), or delete
-     this section and use the Logo URL field instead. -->
-<div style="text-align:center;padding:20px 16px 4px">
-  <!-- <img src="https://example.com/logo.png" alt="" style="width:72px;height:72px;object-fit:contain"> -->
+<div class="page">
+  <!-- 1) HEADER / LOGO AREA (top of the page)
+       Put your server logo image here (https link), or delete
+       the img and keep the badge with your server name. -->
+  <header class="hero">
+    <!-- <img src="https://example.com/logo.png" alt="" style="width:72px;height:72px;object-fit:contain"> -->
+    <span class="badge">{{server_name}}</span>
+
+    <!-- 2) BIG TITLE
+         {{title}} is replaced with your Custom title field. -->
+    <h1>{{title}}</h1>
+
+    <!-- 3) DESCRIPTION
+         {{description}} is replaced with your Description field.
+         Tell visitors what they unlock, e.g. which role. -->
+    <p>{{description}}</p>
+  </header>
+
+  <!-- 4) YOUR CUSTOM CONTENT
+       Decorative sections anywhere on the page: rules, a banner
+       image, event info. The fixed verification card floats in
+       the center above this layer. -->
+  <div class="spacer"></div>
+
+  <!-- 5) FOOTER (bottom of the page) -->
+  <footer class="footer">
+    <span>{{server_name}}</span>
+    <span>Verify below to unlock the server.</span>
+  </footer>
 </div>
 
-<!-- 2) TITLE
-     {{title}} is replaced with your Custom title field.
-     Edit the text or the style, or write your own heading. -->
-<h1 style="text-align:center;margin:8px 16px 4px;font-size:26px">
-  {{title}}
-</h1>
-
-<!-- 3) DESCRIPTION
-     {{description}} is replaced with your Description field.
-     Tell visitors what to do, e.g. which role they will get. -->
-<p style="text-align:center;margin:4px 16px 12px;opacity:.75">
-  {{description}}
-</p>
-
-<!-- 4) YOUR CUSTOM CONTENT
-     Anything decorative: server rules, a banner image, links
-     to your rules page. Keep it short so the sign-in card
-     below stays easy to reach. -->
-<div style="text-align:center;padding:0 16px 20px">
-  Welcome to {{server_name}}. Verify below to unlock the server.
-</div>
-
-<!-- NOT YOURS TO EDIT (fixed by Verify, shown outside this block):
+<!-- NOT YOURS TO EDIT (fixed by Verify, layered above this design):
      - the unknown-server warning
      - Discord / email sign-in
      - Request email access (Agree / Disagree)
@@ -298,7 +345,7 @@ export function escapeHtml(value) {
 /**
  * Replace {{server_name}} / {{title}} / {{description}} with
  * HTML-escaped values, so a server name like "<b>x</b>" can never
- * inject markup into the custom block. Unknown placeholders are
+ * inject markup into the custom layer. Unknown placeholders are
  * left as written.
  */
 export function fillTemplatePlaceholders(html, values = {}) {
@@ -315,7 +362,7 @@ export function fillTemplatePlaceholders(html, values = {}) {
 /**
  * Build the sandboxed iframe document for custom HTML/CSS. The CSP
  * blocks scripts and network loads except https/data images and fonts;
- * combined with sandbox="" the block is purely decorative.
+ * combined with sandbox="" the layer is purely decorative.
  * `values` fills the {{...}} placeholders with escaped text.
  */
 export function buildCustomHtmlSrcDoc(html, values = {}) {
@@ -325,7 +372,7 @@ export function buildCustomHtmlSrcDoc(html, values = {}) {
     '<html><head><meta charset="utf-8">',
     `<meta http-equiv="Content-Security-Policy" content="${CUSTOM_HTML_CSP}">`,
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
-    '<style>html,body{margin:0;padding:0;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;}img{max-width:100%;}</style>',
+    '<style>html,body{margin:0;padding:0;width:100%;height:100%;overflow-x:hidden;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;}img{max-width:100%;}</style>',
     '</head><body>',
     body,
     '</body></html>',
