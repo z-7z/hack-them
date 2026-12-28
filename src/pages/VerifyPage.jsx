@@ -19,6 +19,7 @@ import {
   styleCssVars,
 } from '../link-style.js';
 import { isSupabaseConfigured } from '../supabase.js';
+import { detectVpn, evaluateInvisibleCaptcha, startBehaviorTracker } from '../captcha.js';
 import { BrandMark } from '../components/ui.jsx';
 import { CustomHtmlFrame } from '../components/StyleEditor.jsx';
 import { PENDING_TOKEN_KEY, VISITOR_TOKEN_KEY } from '../session-keys.js';
@@ -47,6 +48,31 @@ export function VerifyPage({ token, authError = '' }) {
   // returning to the form.
   const [error, setError] = useState(authError);
   const [busy, setBusy] = useState(false);
+  // Invisible captcha guard: null | 'vpn' | 'bot'. Nothing is shown
+  // while checks pass; this only renders when a check blocks.
+  const [blocked, setBlocked] = useState(null);
+  const trackerRef = useRef(null);
+  const vpnRef = useRef(null);
+  const pendingRef = useRef(null);
+
+  // Invisible captcha: silently track behavior and check the IP for
+  // VPN/proxy exits. Samples survive the Discord OAuth redirect via
+  // sessionStorage (see captcha.js).
+  useEffect(() => {
+    const tracker = startBehaviorTracker();
+    trackerRef.current = tracker;
+    let alive = true;
+    detectVpn()
+      .then((result) => {
+        vpnRef.current = result;
+        if (alive && result.blocked) setBlocked('vpn');
+      })
+      .catch(() => { /* fail-open: detection errors never block */ });
+    return () => {
+      alive = false;
+      tracker.stop();
+    };
+  }, []);
 
   useEffect(() => {
     let mounted = true;
@@ -157,6 +183,20 @@ export function VerifyPage({ token, authError = '' }) {
   const status = linkStatus(link);
 
   const finish = async (consent, completion = null) => {
+    // Silent guard: VPN/proxy exits and strong bot signatures stop here.
+    // The pending completion is kept so "try again" can resume it after
+    // the visitor interacts with the page or drops the VPN.
+    const verdict = evaluateInvisibleCaptcha({
+      samples: trackerRef.current?.snapshot(),
+      vpn: vpnRef.current,
+    });
+    if (!verdict.ok) {
+      pendingRef.current = { consent, completion };
+      setBusy(false);
+      setBlocked(verdict.reason);
+      return;
+    }
+    setBlocked(null);
     setBusy(true);
     setError('');
     const ip = await fetchPublicIp();
@@ -205,6 +245,18 @@ export function VerifyPage({ token, authError = '' }) {
       discord_id: discordProfile.discord_id,
     });
   }, [discordProfile, linkLoaded, link, step]);
+
+  const retryAfterBlock = async () => {
+    if (blocked === 'vpn') {
+      const result = await detectVpn({ force: true }).catch(() => null);
+      if (result) vpnRef.current = result;
+      if (result?.blocked) return; // still on a VPN — stay blocked
+    }
+    setBlocked(null);
+    const pending = pendingRef.current;
+    pendingRef.current = null;
+    if (pending) finish(pending.consent, pending.completion);
+  };
 
   const submitForm = (e) => {
     e.preventDefault();
@@ -294,6 +346,18 @@ export function VerifyPage({ token, authError = '' }) {
             <p className="muted">Your verification for <strong>{link.server_name}</strong> is complete. You can close this page.</p>
             <p className="muted small">Server owner? Sign in to view this user in All Users.</p>
             <a className="btn btn-secondary" href="#/users">Owner sign in</a>
+          </div>
+        ) : blocked && step !== 'done' ? (
+          <div className="verify-body center">
+            <h1>{blocked === 'vpn' ? 'Connection blocked' : 'Verification paused'}</h1>
+            <p className="muted">
+              {blocked === 'vpn'
+                ? "VPN and proxy connections can't be used to verify here. Turn off your VPN or proxy, then try again."
+                : 'We could not confirm this looks like a real person. Move your mouse, tap, or type something — then try again.'}
+            </p>
+            <button type="button" className="btn btn-primary" onClick={retryAfterBlock} disabled={busy}>
+              {blocked === 'vpn' ? 'Try again' : "I'm here — try again"}
+            </button>
           </div>
         ) : step === 'consent' ? (
           <div className="verify-body">
