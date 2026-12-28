@@ -9,6 +9,9 @@
     "vite": "^5.4.0"
   },
   "name": "verify",
+  "description": "Verification links for Discord servers.",
+  "author": "PROJECT_NAME",
+  "license": "MIT",
   "private": true,
   "scripts": {
     "build": "vite build",
