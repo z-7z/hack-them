@@ -27,6 +27,8 @@ import {
   isSupabaseConfigured,
   isLocalFallbackAllowed,
   SUPABASE_CONFIG_ERROR,
+  SUPABASE_URL,
+  SUPABASE_ANON_KEY,
 } from './supabase.js';
 import { normalizeStyle, validateStyle } from './link-style.js';
 import {
@@ -75,6 +77,7 @@ export { isSupabaseConfigured };
 
 const LINKS_KEY = 'verify_links_v1';
 const USERS_KEY = 'verify_users_v1';
+const BOT_KEY = 'verify_my_bot_v1';
 
 const memoryStore = new Map();
 
@@ -111,6 +114,7 @@ export async function resetAll() {
   assertUsable();
   storage().removeItem(LINKS_KEY);
   storage().removeItem(USERS_KEY);
+  storage().removeItem(BOT_KEY);
 }
 
 function uid() {
@@ -283,6 +287,8 @@ function mapLinkRow(row) {
     uses: row.uses ?? 0,
     disabled: Boolean(row.disabled),
     request_email: Boolean(row.request_email),
+    has_custom_auth: Boolean(row.has_custom_auth),
+    custom_app_id: row.custom_app_id || null,
     style: normalizeStyle(row.style),
   };
 }
@@ -673,6 +679,151 @@ export async function stats() {
     shared_emails: users.filter((u) => u.email_shared).length,
     recent_users: users.slice(0, 8),
   };
+}
+
+/* ------------------------- Custom Auth (owner bot) ------------------------- */
+//
+// Each owner can register their OWN Discord application (Application ID
+// + OAuth Secret). Visitors of that owner's links then verify through
+// the owner's app via the "Run Your Auth" button: Discord redirects to
+// the discord-exchange edge function, which exchanges the code with the
+// owner's secret server-side (the secret never reaches the browser) and
+// stores a one-time code the verify page claims exactly once. Premium
+// only (enforced by RLS + assertBotAllowed; admins always allowed).
+
+const PREMIUM_BOT_ERROR =
+  'Custom Auth is a Premium feature. Open Subscription to activate Premium.';
+
+export const DISCORD_EXCHANGE_REDIRECT_URI = SUPABASE_URL
+  ? `${SUPABASE_URL}/functions/v1/discord-exchange`
+  : '';
+
+export function buildCustomAuthUrl({ token, applicationId, origin }) {
+  const payload = JSON.stringify({ t: token, o: origin });
+  const bytes = new TextEncoder().encode(payload);
+  let bin = '';
+  bytes.forEach((b) => { bin += String.fromCharCode(b); });
+  const state = btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const params = new URLSearchParams({
+    client_id: String(applicationId || ''),
+    redirect_uri: DISCORD_EXCHANGE_REDIRECT_URI,
+    response_type: 'code',
+    scope: 'identify email',
+    state,
+  });
+  return `https://discord.com/api/oauth2/authorize?${params.toString()}`;
+}
+
+async function assertBotAllowed() {
+  const subscription = await getSubscription();
+  if (!subscription?.isPremium) throw new Error(PREMIUM_BOT_ERROR);
+}
+
+function botPublicShape(row) {
+  if (!row) return { configured: false, application_id: '', has_bot_token: false, updated_at: null };
+  return {
+    configured: true,
+    application_id: row.application_id || '',
+    has_bot_token: Boolean(row.bot_token),
+    updated_at: row.updated_at || null,
+  };
+}
+
+export async function getMyBot() {
+  assertUsable();
+  if (!useSupabase()) return botPublicShape(readLocal(BOT_KEY)[0]);
+  const user = await getCurrentSessionUser();
+  if (!user) throw new Error('You must sign in to use Verify. Please sign in and try again.');
+  const { data, error } = await db()
+    .from('owner_bots')
+    .select('application_id, bot_token, updated_at')
+    .eq('owner_id', user.id)
+    .maybeSingle();
+  if (error) throw error;
+  return botPublicShape(data);
+}
+
+export async function saveMyBot({ application_id, client_secret, bot_token }) {
+  assertUsable();
+  const appId = String(application_id || '').trim();
+  if (!/^\d{17,20}$/.test(appId)) {
+    throw new Error('Application ID must be the numeric ID from your Discord application (17-20 digits).');
+  }
+  await assertBotAllowed();
+  const cleanSecret = String(client_secret || '').trim();
+  const cleanToken = String(bot_token || '').trim();
+
+  if (!useSupabase()) {
+    const prev = readLocal(BOT_KEY)[0] || {};
+    if (!cleanSecret && !prev.client_secret) throw new Error('OAuth Secret is required.');
+    const row = {
+      application_id: appId,
+      client_secret: cleanSecret || prev.client_secret,
+      bot_token: cleanToken || prev.bot_token || null,
+      updated_at: new Date().toISOString(),
+    };
+    writeLocal(BOT_KEY, [row]);
+    return botPublicShape(row);
+  }
+
+  const user = await getCurrentSessionUser();
+  if (!user) throw new Error('You must sign in to use Verify. Please sign in and try again.');
+  let secret = cleanSecret;
+  let token = cleanToken || null;
+  if (!secret || !token) {
+    // Keep previously saved credentials when the fields are left blank.
+    const { data: existing } = await db()
+      .from('owner_bots')
+      .select('client_secret, bot_token')
+      .eq('owner_id', user.id)
+      .maybeSingle();
+    if (!secret) secret = existing?.client_secret || '';
+    if (!token) token = existing?.bot_token || null;
+  }
+  if (!secret) throw new Error('OAuth Secret is required.');
+  const { data, error } = await db()
+    .from('owner_bots')
+    .upsert(
+      { owner_id: user.id, application_id: appId, client_secret: secret, bot_token: token, updated_at: new Date().toISOString() },
+      { onConflict: 'owner_id' },
+    )
+    .select('application_id, bot_token, updated_at')
+    .single();
+  if (error) {
+    if (error.code === '42501' || /row-level security/i.test(error.message || '')) {
+      throw new Error(PREMIUM_BOT_ERROR);
+    }
+    throw error;
+  }
+  return botPublicShape(data);
+}
+
+export async function deleteMyBot() {
+  assertUsable();
+  if (!useSupabase()) {
+    writeLocal(BOT_KEY, []);
+    return;
+  }
+  const user = await getCurrentSessionUser();
+  if (!user) throw new Error('You must sign in to use Verify. Please sign in and try again.');
+  const { error } = await db().from('owner_bots').delete().eq('owner_id', user.id);
+  if (error) throw error;
+}
+
+/** Claim a one-time Custom Auth code from the discord-exchange edge function. */
+export async function claimCustomDiscord(code) {
+  if (!useSupabase() || !SUPABASE_URL) return null;
+  const res = await fetch(`${SUPABASE_URL}/functions/v1/discord-exchange`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(SUPABASE_ANON_KEY ? { apikey: SUPABASE_ANON_KEY } : {}),
+    },
+    body: JSON.stringify({ action: 'claim', code }),
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok) throw new Error(data?.error || 'Discord login failed. Please try again.');
+  return data;
 }
 
 /* --------------------------------- IP --------------------------------- */

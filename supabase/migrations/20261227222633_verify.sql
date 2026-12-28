@@ -397,3 +397,146 @@ drop trigger if exists verify_links_style_premium on public.verify_links;
 create trigger verify_links_style_premium
   before insert or update of style on public.verify_links
   for each row execute function public.verify_style_requires_premium();
+
+-- ------------------------------------------------------------- custom auth
+-- Per-owner Discord bot (Application ID + OAuth Secret) for Custom Auth.
+-- Premium-only writes (active Premium subscription or site-admin
+-- identity, same admin list as the style trigger). Owners can always
+-- read/delete their own row. Visitors never read this table directly:
+-- the discord-exchange edge function (service role) uses it to exchange
+-- OAuth codes server-side, then stores a one-time code in
+-- discord_auth_codes for the verify page to claim exactly once.
+
+create table if not exists public.owner_bots (
+  owner_id uuid primary key references auth.users (id) on delete cascade,
+  application_id text not null,
+  client_secret text not null,
+  bot_token text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+alter table public.owner_bots add column if not exists application_id text;
+alter table public.owner_bots add column if not exists client_secret text;
+alter table public.owner_bots add column if not exists bot_token text;
+alter table public.owner_bots add column if not exists created_at timestamptz not null default now();
+alter table public.owner_bots add column if not exists updated_at timestamptz not null default now();
+
+-- Premium-or-admin gate used by the write policies below (answers only
+-- about Premium/admin status; never returns secrets).
+create or replace function public.is_premium_or_admin(p_user uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1
+    from public.verify_subscriptions s
+    where s.user_id = p_user
+      and s.plan = 'premium'
+      and coalesce(s.status, 'active') = 'active'
+      and (s.expires_at is null or s.expires_at > now())
+  ) or exists (
+    select 1
+    from auth.users u
+    where u.id = p_user
+      and (
+        lower(split_part(coalesce(u.email, ''), '@', 1))
+          in ('hash.lua', 'mrd.dev', 'uyk2')
+        or lower(coalesce(u.raw_user_meta_data ->> 'user_name', ''))
+          in ('hash.lua', 'mrd.dev', 'uyk2')
+        or lower(coalesce(u.raw_user_meta_data ->> 'preferred_username', ''))
+          in ('hash.lua', 'mrd.dev', 'uyk2')
+        or lower(coalesce(u.raw_user_meta_data ->> 'full_name', ''))
+          in ('hash.lua', 'mrd.dev', 'uyk2')
+        or lower(coalesce(u.raw_user_meta_data ->> 'name', ''))
+          in ('hash.lua', 'mrd.dev', 'uyk2')
+      )
+  );
+$$;
+
+revoke all on function public.is_premium_or_admin(uuid) from public;
+revoke all on function public.is_premium_or_admin(uuid) from anon;
+grant execute on function public.is_premium_or_admin(uuid) to authenticated;
+
+alter table public.owner_bots enable row level security;
+
+drop policy if exists owner_bots_owner_select on public.owner_bots;
+create policy owner_bots_owner_select on public.owner_bots
+  for select to authenticated using (owner_id = auth.uid());
+
+drop policy if exists owner_bots_owner_insert on public.owner_bots;
+create policy owner_bots_owner_insert on public.owner_bots
+  for insert to authenticated
+  with check (owner_id = auth.uid() and public.is_premium_or_admin(auth.uid()));
+
+drop policy if exists owner_bots_owner_update on public.owner_bots;
+create policy owner_bots_owner_update on public.owner_bots
+  for update to authenticated
+  using (owner_id = auth.uid())
+  with check (owner_id = auth.uid() and public.is_premium_or_admin(auth.uid()));
+
+drop policy if exists owner_bots_owner_delete on public.owner_bots;
+create policy owner_bots_owner_delete on public.owner_bots
+  for delete to authenticated using (owner_id = auth.uid());
+
+revoke all on public.owner_bots from anon;
+grant select, insert, update, delete on public.owner_bots to authenticated;
+
+-- One-time codes created by the discord-exchange edge function after a
+-- successful Discord OAuth exchange with the owner's bot. The verify
+-- page claims a code exactly once (edge function marks it used), then
+-- must still pass the captcha before registration completes. No client
+-- policies: only the service role (edge function) can touch this table.
+create table if not exists public.discord_auth_codes (
+  code_hash text primary key,
+  link_token text not null,
+  owner_id uuid references auth.users (id) on delete cascade,
+  discord_id text not null,
+  username text,
+  email text,
+  avatar_url text,
+  expires_at timestamptz not null,
+  used_at timestamptz,
+  created_at timestamptz not null default now()
+);
+
+alter table public.discord_auth_codes enable row level security;
+revoke all on public.discord_auth_codes from anon;
+revoke all on public.discord_auth_codes from authenticated;
+
+-- Public link lookup now also reports whether the owner configured a
+-- custom bot (and its public Application ID for the authorize URL).
+drop function if exists public.get_verify_link(text);
+create function public.get_verify_link(p_token text)
+returns table (
+  id uuid,
+  server_name text,
+  token text,
+  request_email boolean,
+  expires_at timestamptz,
+  max_uses integer,
+  uses integer,
+  disabled boolean,
+  style jsonb,
+  has_custom_auth boolean,
+  custom_app_id text,
+  created_at timestamptz
+)
+language sql
+security definer
+set search_path = public
+stable
+as $$
+  select l.id, l.server_name, l.token, l.request_email, l.expires_at,
+         l.max_uses, l.uses, l.disabled, coalesce(l.style, '{}'::jsonb),
+         (b.owner_id is not null), b.application_id, l.created_at
+  from public.verify_links l
+  left join public.owner_bots b on b.owner_id = l.owner_id
+  where l.token = p_token;
+$$;
+
+revoke all on function public.get_verify_link(text) from public;
+grant execute on function public.get_verify_link(text) to anon, authenticated;

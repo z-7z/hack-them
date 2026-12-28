@@ -16,6 +16,7 @@ import { AllUsers } from './pages/AllUsers.jsx';
 import { VerifyPage } from './pages/VerifyPage.jsx';
 import { OwnerLogin } from './pages/Login.jsx';
 import { Subscription } from './pages/Subscription.jsx';
+import { CustomAuth } from './pages/CustomAuth.jsx';
 
 /* App composition only: hash routing + auth gate + page selection.
    Pages live in src/pages/, shared pieces in src/components/. */
@@ -153,6 +154,7 @@ export default function App() {
     >
       {page === 'dashboard' && <Dashboard subscription={subscription} />}
       {page === 'create' && <CreateLink subscription={subscription} />}
+      {page === 'custom-auth' && <CustomAuth subscription={subscription} />}
       {page === 'users' && <AllUsers />}
       {page === 'subscription' && <Subscription subscription={subscription} />}
     </Shell>

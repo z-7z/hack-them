@@ -37,6 +37,12 @@ export const supabase =
     : null;
 export const isSupabaseConfigured = Boolean(supabase);
 
+// Public values for building Edge Function URLs (discord-exchange).
+// The anon key is publishable by design; the service_role key is never
+// exported or used in frontend code.
+export const SUPABASE_URL = url || null;
+export const SUPABASE_ANON_KEY = anonKey || null;
+
 // Local fallback is allowed only outside production builds.
 export const isLocalFallbackAllowed = !isProductionBuild;
 
