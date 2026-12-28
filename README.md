@@ -71,20 +71,28 @@ zeox.xyz dashboard keeps working either way.
   (Default/Dark/Light), accent/background/card/text colors (validated
   hex), logo + background image URLs (https only), custom title,
   description, button text, and custom HTML/CSS (max 20 KB). The
-  custom HTML is a **full-page design layer**: it fills the whole
-  viewport (edge to edge, like a landing page) inside a sandboxed
-  iframe (`sandbox=""`, no scripts, pointer-events disabled) with a
-  strict CSP, layered behind a **fixed visitor warning** ("Only
-  continue if you trust this server. Never enter your details on a
-  verification link from an unknown server.") and the fixed
-  sign-in/consent card, so custom code cannot hide, overlay, replace,
-  or click-capture them. The editor explains this split ("What you
+  **main registration card** is designed with validated editor fields:
+  card opacity, border color/width, corner radius, shadow strength,
+  glass backdrop blur; Discord / verify / Agree / Disagree button
+  colors, radius (40px = pill), height, border width, font size/weight,
+  full or auto width; textbox background/text/border/radius/height/
+  border width/font/placeholder/focus colors. Empty colors follow the
+  theme, so older styles render unchanged. The custom HTML is a
+  **full-page design layer**: it fills the whole viewport (edge to
+  edge, like a landing page) inside a sandboxed iframe (`sandbox=""`,
+  no scripts, pointer-events disabled) with a strict CSP, layered
+  behind the main card and a **fixed visitor warning bar at the
+  bottom** ("Only continue if you trust this server. Never enter your
+  details on a verification link from an unknown server."), so custom
+  code cannot hide, overlay, replace, or click-capture them. The editor explains this split ("What you
   can customize" vs "Fixed by Verify"), labels each part in the live
   preview (which mirrors the full-page layout), and offers an
   **Insert starter template** button: a commented, sectioned
   full-page template (header/logo, big title, description, custom
-  content, footer) with `{{server_name}}`, `{{title}}`, and
-  `{{description}}` placeholders, replaced with HTML-escaped values
+  content, main-card section documenting the card/button/textbox
+  fields, footer) with `{{server_name}}`, `{{title}}`,
+  `{{description}}`, `{{card_bg}}`, and `{{accent}}` placeholders,
+  replaced with HTML-escaped values
   when the layer renders. Inserting never deletes existing code — the
   template is appended below it. An AI agent that scans custom code is planned; until
   then the sandbox is the boundary. Style is stored as

@@ -22,8 +22,9 @@ import { CustomHtmlFrame, VisitorWarning } from '../components/StyleEditor.jsx';
 import { PENDING_TOKEN_KEY, VISITOR_TOKEN_KEY } from '../session-keys.js';
 
 /* Public verification page. The custom HTML design fills the whole
-   viewport behind the fixed warning (top) and the fixed sign-in /
-   consent card (center); it cannot hide or click-capture them. */
+   viewport behind the main sign-in / consent card (center, designed
+   via validated style fields) and the fixed warning bar (bottom);
+   custom code cannot hide or click-capture them. */
 
 export function VerifyPage({ token, authError = '' }) {
   const [link, setLink] = useState(null);
@@ -149,7 +150,7 @@ export function VerifyPage({ token, authError = '' }) {
     <div
       className={
         themed
-          ? `verify-wrap verify-themed${hasCustomHtml ? ' has-custom-html' : ''}`
+          ? `verify-wrap verify-themed buttons-${pageStyle.button_width}${hasCustomHtml ? ' has-custom-html' : ''}`
           : 'verify-wrap'
       }
       style={themed ? {
@@ -169,11 +170,11 @@ export function VerifyPage({ token, authError = '' }) {
             server_name: link.server_name,
             title: pageStyle.title || `Verify for ${link.server_name}`,
             description: pageStyle.description || 'Register below to complete your verification.',
+            card_bg: pageStyle.card,
+            accent: pageStyle.accent,
           }}
         />
       )}
-      {/* Fixed warning: outside/above the custom layer, always visible. */}
-      <VisitorWarning />
       <div className="verify-card">
         <a className="brand brand-center" href="#/">
           {themed && pageStyle.logo_url ? (
@@ -231,10 +232,10 @@ export function VerifyPage({ token, authError = '' }) {
             </p>
             {error && <p className="alert alert-error">{error}</p>}
             <div className="consent-actions">
-              <button type="button" className="btn btn-primary btn-block" disabled={busy} onClick={() => finish('agreed')}>
+              <button type="button" className="btn btn-primary btn-block btn-agree" disabled={busy} onClick={() => finish('agreed')}>
                 {busy ? 'Verifying…' : 'Agree'}
               </button>
-              <button type="button" className="btn btn-secondary btn-block" disabled={busy} onClick={() => finish('declined')}>
+              <button type="button" className="btn btn-secondary btn-block btn-disagree" disabled={busy} onClick={() => finish('declined')}>
                 Disagree
               </button>
             </div>
@@ -253,7 +254,7 @@ export function VerifyPage({ token, authError = '' }) {
                 </p>
                 <button
                   type="button"
-                  className="btn btn-secondary btn-block"
+                  className="btn btn-secondary btn-block btn-discord"
                   onClick={async () => {
                     setError('');
                     try {
@@ -272,7 +273,7 @@ export function VerifyPage({ token, authError = '' }) {
             ) : (
               <button
                 type="button"
-                className="btn btn-secondary btn-block"
+                className="btn btn-secondary btn-block btn-discord"
                 disabled={!isSupabaseConfigured || sessionKind === 'visitor'}
                 title={isSupabaseConfigured ? undefined : 'Discord login is not configured yet'}
                 onClick={startDiscord}
@@ -293,7 +294,7 @@ export function VerifyPage({ token, authError = '' }) {
                 <input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" autoComplete="email" required />
               </label>
               {error && <p className="alert alert-error">{error}</p>}
-              <button type="submit" className="btn btn-primary btn-block" disabled={busy}>
+              <button type="submit" className="btn btn-primary btn-block btn-verify" disabled={busy}>
                 {busy ? 'Verifying…' : pageStyle.button_text || 'Continue'}
               </button>
             </form>
@@ -301,6 +302,9 @@ export function VerifyPage({ token, authError = '' }) {
         )}
       </div>
       <p className="verify-foot muted">Protected by Verify</p>
+      {/* Fixed warning bar at the BOTTOM: outside/above the custom
+          layer, always visible, custom code cannot hide or cover it. */}
+      <VisitorWarning />
     </div>
   );
 }

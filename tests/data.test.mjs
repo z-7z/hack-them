@@ -767,3 +767,111 @@ test('email access defaults ON, but no sharing without Agree', async () => {
   assert.equal(straight.ok, true);
   assert.equal(straight.user.email, null);
 });
+
+test('main card design: defaults are backward compatible, values clamped/validated', () => {
+  // Old stored style without card fields renders with safe defaults.
+  const old = normalizeStyle({ preset: 'dark', accent: '#ffffff', card: '#1b1b1f' });
+  assert.equal(old.card_opacity, 100);
+  assert.equal(old.card_radius, 16);
+  assert.equal(old.card_border_color, ''); // follows theme
+  assert.equal(old.button_color, '');
+  assert.equal(old.button_width, 'full');
+  assert.equal(old.input_radius, 8);
+
+  const clamped = validateStyle({
+    card_opacity: 250, card_radius: -5, card_blur: 99, card_shadow: 40,
+    button_radius: 40, button_padding_y: 99, button_font_weight: 650,
+    input_padding_y: 1, input_font_size: 30, button_width: 'AUTO',
+    card_border_color: '#ABC', discord_button_color: '#5865f2',
+    agree_button_color: '#22aa55', input_placeholder_color: '#999999',
+  });
+  assert.equal(clamped.ok, true);
+  assert.equal(clamped.style.card_opacity, 100);
+  assert.equal(clamped.style.card_radius, 0);
+  assert.equal(clamped.style.card_blur, 30);
+  assert.equal(clamped.style.button_radius, 40); // pill
+  assert.equal(clamped.style.button_padding_y, 20);
+  assert.equal(clamped.style.button_font_weight, 700); // rounded to 100s
+  assert.equal(clamped.style.input_padding_y, 6);
+  assert.equal(clamped.style.input_font_size, 20);
+  assert.equal(clamped.style.button_width, 'auto');
+  assert.equal(clamped.style.card_border_color, '#aabbcc');
+  assert.equal(clamped.style.discord_button_color, '#5865f2');
+
+  const bad = validateStyle({ button_color: 'red', card_opacity: 'lots', button_width: 'wide' });
+  assert.equal(bad.ok, false);
+  assert.match(bad.errors.join(' '), /Verify button color must be a hex color/);
+  assert.match(bad.errors.join(' '), /Card opacity must be a number/);
+  assert.match(bad.errors.join(' '), /Button width must be Full width or Auto width/);
+  // Rendering a bad stored style falls back instead of breaking the page.
+  const rendered = normalizeStyle({ button_color: 'red', card_opacity: 'lots', button_width: 'wide' });
+  assert.equal(rendered.button_color, '');
+  assert.equal(rendered.card_opacity, 100);
+  assert.equal(rendered.button_width, 'full');
+});
+
+test('card/button/textbox CSS vars follow the design fields', () => {
+  const vars = styleCssVars({
+    card: '#112233', card_opacity: 50, card_radius: 24, card_blur: 12,
+    card_border_color: '#ff0000', card_border_width: 2, card_shadow: 0,
+    button_color: '#00aa00', button_radius: 40, discord_button_color: '#5865f2',
+    agree_button_color: '#22aa55', disagree_button_color: '#aa2222',
+    input_background: '#000000', input_radius: 20, input_focus_color: '#0000ff',
+    button_padding_y: 14, input_font_size: 17,
+  });
+  assert.equal(vars['--link-card-bg'], 'rgba(17, 34, 51, 0.5)');
+  assert.equal(vars['--link-card-radius'], '24px');
+  assert.equal(vars['--link-card-blur'], '12px');
+  assert.equal(vars['--link-card-border-color'], '#ff0000');
+  assert.equal(vars['--link-card-shadow'], 'none');
+  assert.equal(vars['--link-button-bg'], '#00aa00');
+  assert.equal(vars['--link-button-radius'], '40px');
+  assert.equal(vars['--link-discord-bg'], '#5865f2');
+  assert.equal(vars['--link-agree-bg'], '#22aa55');
+  assert.equal(vars['--link-disagree-bg'], '#aa2222');
+  assert.equal(vars['--link-input-bg'], '#000000');
+  assert.equal(vars['--link-input-radius'], '20px');
+  assert.equal(vars['--link-input-focus'], '#0000ff');
+  assert.equal(vars['--link-button-padding-y'], '14px');
+  assert.equal(vars['--link-input-font-size'], '17px');
+  // Empty optional colors follow the theme accent/card.
+  const themed = styleCssVars({ accent: '#123456', card: '#abcdef' });
+  assert.equal(themed['--link-button-bg'], '#123456');
+  assert.equal(themed['--link-input-bg'], '#abcdef');
+});
+
+test('warning bar is fixed at the bottom; template documents the main card', () => {
+  const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
+  assert.match(css, /\.verify-wrap > \.visitor-warning \{[^}]*position: fixed;[^}]*bottom:/);
+  assert.match(css, /\.verify-wrap \{ padding-bottom: 118px; \}/);
+  assert.match(css, /\.style-preview \.visitor-warning \{[^}]*position: relative/);
+  assert.match(css, /backdrop-filter: blur\(var\(--link-card-blur\)\)/);
+  assert.match(css, /\.buttons-auto \.verify-card \.btn-block/);
+  assert.match(css, /\.verify-themed \.verify-card \.input::placeholder/);
+  // Visitor page renders the warning AFTER the card (bottom bar).
+  const visitor = readFileSync(new URL('../src/pages/VerifyPage.jsx', import.meta.url), 'utf8');
+  assert.ok(visitor.indexOf('<VisitorWarning />') > visitor.indexOf('className="verify-card"'));
+  for (const cls of ['btn-discord', 'btn-verify', 'btn-agree', 'btn-disagree', 'buttons-${pageStyle.button_width}']) {
+    assert.ok(visitor.includes(cls), `VerifyPage.jsx missing ${cls}`);
+  }
+  // Template: main-card section, card placeholders, bottom warning note.
+  for (const marker of ['MAIN CARD', '{{card_bg}}', '{{accent}}', 'warning bar (bottom)', 'glass backdrop blur', 'Textboxes:']) {
+    assert.ok(STARTER_TEMPLATE.includes(marker), `template missing ${marker}`);
+  }
+  assert.ok(CUSTOMIZABLE_PARTS.some((p) => /Main card design/.test(p)));
+  assert.ok(CUSTOMIZABLE_PARTS.some((p) => /Buttons: Discord/.test(p)));
+  assert.ok(CUSTOMIZABLE_PARTS.some((p) => /Textboxes:/.test(p)));
+  assert.ok(FIXED_PARTS.some((p) => /warning bar fixed at the bottom/.test(p)));
+  const editor = readFileSync(new URL('../src/components/StyleEditor.jsx', import.meta.url), 'utf8');
+  for (const text of [
+    'Main card design', 'Card opacity', 'Card glass blur', 'Discord button color',
+    'Agree button radius', 'Disagree button color', 'Button height (padding)',
+    'Button width', 'Auto width', 'Textboxes', 'Placeholder color',
+    'Focus border color', 'Textbox height (padding)', 'Your main card design',
+    'Fixed: warning (bottom)',
+  ]) {
+    assert.ok(editor.includes(text), `StyleEditor.jsx missing "${text}"`);
+  }
+  // Preview warning comes after the preview card (bottom of the frame).
+  assert.ok(editor.indexOf('Fixed: warning (bottom)') > editor.indexOf('Your main card design'));
+});

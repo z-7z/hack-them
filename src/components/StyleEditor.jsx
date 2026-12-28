@@ -5,6 +5,7 @@ import {
   buildCustomHtmlSrcDoc,
   CUSTOM_HTML_SANDBOX,
   CUSTOMIZABLE_PARTS,
+  DEFAULT_STYLE,
   EMAIL_ACCESS_TEXT,
   EMAIL_ACCESS_TITLE,
   FIXED_PARTS,
@@ -19,9 +20,10 @@ import {
 } from '../link-style.js';
 import { BrandMark } from './ui.jsx';
 
-/* Custom Link Style: full-page design layer editor + live preview.
-   Custom HTML renders only in a sandboxed, pointer-events-none frame
-   behind the fixed warning and sign-in/consent card. */
+/* Custom Link Style editor + live preview. Custom HTML renders only
+   in a sandboxed, pointer-events-none full-page frame behind the main
+   card; the card, buttons and textboxes are designed with validated
+   editor fields. The fixed warning bar sits at the BOTTOM. */
 
 export function CustomHtmlFrame({ html, className = 'custom-html-frame custom-html-fullpage', placeholders }) {
   if (!html || !html.trim()) return null;
@@ -63,7 +65,7 @@ export function StylePreview({ style, serverName, requestEmail }) {
   const hasCustom = Boolean(preview.custom_html && preview.custom_html.trim());
   return (
     <div
-      className="style-preview verify-themed"
+      className={`style-preview verify-themed buttons-${preview.button_width}`}
       style={{
         ...styleCssVars(preview),
         backgroundColor: preview.background,
@@ -71,7 +73,7 @@ export function StylePreview({ style, serverName, requestEmail }) {
       }}
     >
       {/* Full-page design layer: fills the whole preview frame, exactly
-          like it fills the visitor's viewport, behind the fixed parts. */}
+          like it fills the visitor's viewport, behind the main card. */}
       {hasCustom ? (
         <CustomHtmlFrame
           html={preview.custom_html}
@@ -80,21 +82,20 @@ export function StylePreview({ style, serverName, requestEmail }) {
             server_name: serverName || 'your server',
             title: preview.title || `Verify for ${serverName || 'your server'}`,
             description: preview.description || 'Register below to complete your verification.',
+            card_bg: preview.card,
+            accent: preview.accent,
           }}
         />
       ) : (
         <div className="preview-custom-empty">
           Your full-page design will fill this whole frame, behind the
-          warning and card. Insert the starter template or write HTML/CSS.
+          main card. Insert the starter template or write HTML/CSS.
         </div>
       )}
       <div className="preview-overlay">
-        <PreviewPart label="Fixed: warning" fixed>
-          <VisitorWarning />
-        </PreviewPart>
         <span className="preview-part-label">Your full-page design</span>
         <div className="preview-spacer" />
-        <PreviewPart label="Fixed: sign-in & consent" fixed>
+        <PreviewPart label="Your main card design" fixed={false}>
           <div className="style-preview-card">
             {preview.logo_url ? (
               <img className="verify-logo" src={preview.logo_url} alt="" />
@@ -103,20 +104,28 @@ export function StylePreview({ style, serverName, requestEmail }) {
             )}
             <h3>{preview.title || `Verify for ${serverName || 'your server'}`}</h3>
             <p className="muted">{preview.description || 'Register below to complete your verification.'}</p>
+            <span className="btn btn-secondary btn-block btn-discord">Continue with Discord</span>
+            <span className="preview-input">Your name</span>
+            <span className="preview-input">you@example.com</span>
             {requestEmail ? (
               <div className="preview-consent">
                 <strong>{EMAIL_ACCESS_TITLE}</strong>
                 <span>{EMAIL_ACCESS_TEXT}</span>
                 <span className="preview-consent-actions">
-                  <span className="btn btn-primary btn-sm">Agree</span>
-                  <span className="btn btn-secondary btn-sm">Disagree</span>
+                  <span className="btn btn-primary btn-sm btn-agree">Agree</span>
+                  <span className="btn btn-secondary btn-sm btn-disagree">Disagree</span>
                 </span>
               </div>
             ) : (
               <p className="muted small">Email access is off for this link: no consent screen, and the email stays “Not shared”.</p>
             )}
-            <span className="btn btn-primary btn-block">{preview.button_text || 'Continue'}</span>
+            <span className="btn btn-primary btn-block btn-verify">{preview.button_text || 'Continue'}</span>
+            <span className="preview-part-label is-fixed">Fixed: sign-in & consent</span>
           </div>
+        </PreviewPart>
+        <div className="preview-spacer" />
+        <PreviewPart label="Fixed: warning (bottom)" fixed>
+          <VisitorWarning />
         </PreviewPart>
       </div>
     </div>
@@ -129,6 +138,80 @@ const COLOR_FIELDS_UI = [
   ['card', 'Card color'],
   ['text', 'Text color'],
 ];
+
+/* Optional color: empty follows the theme; "Theme" clears it again. */
+function OptionalColorField({ label, value, fallback, onChange }) {
+  const shown = /^#[0-9a-f]{6}$/i.test(value || '') ? value : fallback;
+  return (
+    <label className="field">
+      <span className="field-label">{label}</span>
+      <span className="color-row">
+        <input
+          type="color"
+          className="color-input"
+          value={/^#[0-9a-f]{6}$/i.test(shown || '') ? shown : '#111113'}
+          onChange={(e) => onChange(e.target.value)}
+          aria-label={label}
+        />
+        <input
+          className="input mono"
+          value={value || ''}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder="theme"
+          maxLength={7}
+          spellCheck={false}
+        />
+        {value ? (
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => onChange('')}>
+            Theme
+          </button>
+        ) : null}
+      </span>
+    </label>
+  );
+}
+
+/* Slider + number for clamped numeric design fields. */
+function NumberField({ label, value, min, max, step = 1, unit = '', onChange }) {
+  const shown = value === undefined || value === null || value === '' ? min : value;
+  return (
+    <label className="field">
+      <span className="field-label">{label} <span className="muted">({shown}{unit})</span></span>
+      <span className="range-row">
+        <input
+          type="range"
+          className="range-input"
+          min={min}
+          max={max}
+          step={step}
+          value={shown}
+          onChange={(e) => onChange(Number(e.target.value))}
+          aria-label={label}
+        />
+        <input
+          type="number"
+          className="input range-number"
+          min={min}
+          max={max}
+          step={step}
+          value={shown}
+          onChange={(e) => onChange(e.target.value === '' ? '' : Number(e.target.value))}
+          aria-label={`${label} value`}
+        />
+      </span>
+    </label>
+  );
+}
+
+function EditorSection({ title, hint, children }) {
+  return (
+    <fieldset className="style-section">
+      <legend>{title}</legend>
+      {hint ? <p className="muted small">{hint}</p> : null}
+      {children}
+    </fieldset>
+  );
+}
 
 export function StyleEditor({ style, onChange, serverName, requestEmail }) {
   const checked = validateStyle(style);
@@ -149,7 +232,7 @@ export function StyleEditor({ style, onChange, serverName, requestEmail }) {
               {FIXED_PARTS.map((part) => <li key={part}>{part}</li>)}
             </ul>
             <p className="muted small">
-              Fixed parts are rendered by Verify above your full-page design layer.
+              Fixed parts are rendered by Verify above your full-page design layer; the warning bar is fixed at the bottom.
               Custom code cannot hide, move, or change them.
             </p>
           </div>
@@ -217,6 +300,100 @@ export function StyleEditor({ style, onChange, serverName, requestEmail }) {
           <span className="field-label">Description</span>
           <input className="input" value={style.description} onChange={(e) => set('description', e.target.value)} placeholder="Register below to complete your verification." maxLength={240} />
         </label>
+        <EditorSection
+          title="Main card design"
+          hint="The real registration card in the center of the page. Opacity under 100 + blur makes a glass card over your full-page design."
+        >
+          <div className="form-row">
+            <OptionalColorField label="Card border color" value={style.card_border_color} fallback={style.card} onChange={(v) => set('card_border_color', v)} />
+            <NumberField label="Card opacity" unit="%" min={0} max={100} value={style.card_opacity ?? DEFAULT_STYLE.card_opacity} onChange={(v) => set('card_opacity', v)} />
+          </div>
+          <div className="form-row">
+            <NumberField label="Card border width" unit="px" min={0} max={6} value={style.card_border_width ?? DEFAULT_STYLE.card_border_width} onChange={(v) => set('card_border_width', v)} />
+            <NumberField label="Card corner radius" unit="px" min={0} max={40} value={style.card_radius ?? DEFAULT_STYLE.card_radius} onChange={(v) => set('card_radius', v)} />
+          </div>
+          <div className="form-row">
+            <NumberField label="Card shadow strength" unit="%" min={0} max={100} value={style.card_shadow ?? DEFAULT_STYLE.card_shadow} onChange={(v) => set('card_shadow', v)} />
+            <NumberField label="Card glass blur" unit="px" min={0} max={30} value={style.card_blur ?? DEFAULT_STYLE.card_blur} onChange={(v) => set('card_blur', v)} />
+          </div>
+        </EditorSection>
+        <EditorSection
+          title="Buttons"
+          hint="Discord, verify, Agree and Disagree buttons. Radius 40 makes a pill. Empty colors follow the theme."
+        >
+          <div className="form-row">
+            <OptionalColorField label="Discord button color" value={style.discord_button_color} fallback={style.accent} onChange={(v) => set('discord_button_color', v)} />
+            <OptionalColorField label="Discord button text" value={style.discord_button_text_color} fallback={style.text} onChange={(v) => set('discord_button_text_color', v)} />
+          </div>
+          <div className="form-row">
+            <OptionalColorField label="Verify button color" value={style.button_color} fallback={style.accent} onChange={(v) => set('button_color', v)} />
+            <OptionalColorField label="Verify button text" value={style.button_text_color} fallback="#ffffff" onChange={(v) => set('button_text_color', v)} />
+          </div>
+          <div className="form-row">
+            <OptionalColorField label="Agree button color" value={style.agree_button_color} fallback={style.accent} onChange={(v) => set('agree_button_color', v)} />
+            <OptionalColorField label="Agree button text" value={style.agree_button_text_color} fallback="#ffffff" onChange={(v) => set('agree_button_text_color', v)} />
+          </div>
+          <div className="form-row">
+            <OptionalColorField label="Disagree button color" value={style.disagree_button_color} fallback={style.accent} onChange={(v) => set('disagree_button_color', v)} />
+            <OptionalColorField label="Disagree button text" value={style.disagree_button_text_color} fallback={style.text} onChange={(v) => set('disagree_button_text_color', v)} />
+          </div>
+          <div className="form-row">
+            <NumberField label="Discord button radius" unit="px" min={0} max={40} value={style.discord_button_radius ?? DEFAULT_STYLE.discord_button_radius} onChange={(v) => set('discord_button_radius', v)} />
+            <NumberField label="Verify button radius" unit="px" min={0} max={40} value={style.button_radius ?? DEFAULT_STYLE.button_radius} onChange={(v) => set('button_radius', v)} />
+          </div>
+          <div className="form-row">
+            <NumberField label="Agree button radius" unit="px" min={0} max={40} value={style.agree_button_radius ?? DEFAULT_STYLE.agree_button_radius} onChange={(v) => set('agree_button_radius', v)} />
+            <NumberField label="Disagree button radius" unit="px" min={0} max={40} value={style.disagree_button_radius ?? DEFAULT_STYLE.disagree_button_radius} onChange={(v) => set('disagree_button_radius', v)} />
+          </div>
+          <div className="form-row">
+            <NumberField label="Button height (padding)" unit="px" min={6} max={20} value={style.button_padding_y ?? DEFAULT_STYLE.button_padding_y} onChange={(v) => set('button_padding_y', v)} />
+            <NumberField label="Button border width" unit="px" min={0} max={4} value={style.button_border_width ?? DEFAULT_STYLE.button_border_width} onChange={(v) => set('button_border_width', v)} />
+          </div>
+          <div className="form-row">
+            <NumberField label="Button font size" unit="px" min={12} max={20} value={style.button_font_size ?? DEFAULT_STYLE.button_font_size} onChange={(v) => set('button_font_size', v)} />
+            <NumberField label="Button font weight" min={400} max={800} step={100} value={style.button_font_weight ?? DEFAULT_STYLE.button_font_weight} onChange={(v) => set('button_font_weight', v)} />
+          </div>
+          <div className="field">
+            <span className="field-label">Button width</span>
+            <div className="preset-row" role="group" aria-label="Button width">
+              {[['full', 'Full width'], ['auto', 'Auto width']].map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  className={(style.button_width || 'full') === key ? 'btn btn-primary btn-sm' : 'btn btn-ghost btn-sm'}
+                  onClick={() => set('button_width', key)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </EditorSection>
+        <EditorSection
+          title="Textboxes"
+          hint="Name and email inputs on the main card. Empty colors follow the theme."
+        >
+          <div className="form-row">
+            <OptionalColorField label="Textbox background" value={style.input_background} fallback={style.card} onChange={(v) => set('input_background', v)} />
+            <OptionalColorField label="Textbox text color" value={style.input_text_color} fallback={style.text} onChange={(v) => set('input_text_color', v)} />
+          </div>
+          <div className="form-row">
+            <OptionalColorField label="Textbox border color" value={style.input_border_color} fallback={style.accent} onChange={(v) => set('input_border_color', v)} />
+            <OptionalColorField label="Focus border color" value={style.input_focus_color} fallback={style.accent} onChange={(v) => set('input_focus_color', v)} />
+          </div>
+          <div className="form-row">
+            <OptionalColorField label="Placeholder color" value={style.input_placeholder_color} fallback={style.text} onChange={(v) => set('input_placeholder_color', v)} />
+            <NumberField label="Textbox radius" unit="px" min={0} max={40} value={style.input_radius ?? DEFAULT_STYLE.input_radius} onChange={(v) => set('input_radius', v)} />
+          </div>
+          <div className="form-row">
+            <NumberField label="Textbox height (padding)" unit="px" min={6} max={18} value={style.input_padding_y ?? DEFAULT_STYLE.input_padding_y} onChange={(v) => set('input_padding_y', v)} />
+            <NumberField label="Textbox border width" unit="px" min={0} max={4} value={style.input_border_width ?? DEFAULT_STYLE.input_border_width} onChange={(v) => set('input_border_width', v)} />
+          </div>
+          <div className="form-row">
+            <NumberField label="Textbox font size" unit="px" min={12} max={20} value={style.input_font_size ?? DEFAULT_STYLE.input_font_size} onChange={(v) => set('input_font_size', v)} />
+            <NumberField label="Textbox font weight" min={400} max={700} step={100} value={style.input_font_weight ?? DEFAULT_STYLE.input_font_weight} onChange={(v) => set('input_font_weight', v)} />
+          </div>
+        </EditorSection>
         <div className="field">
           <span className="field-label">Custom HTML/CSS <span className="muted">(full-page design layer, sandboxed, max 20 KB)</span></span>
           <div className="template-row">
@@ -245,9 +422,9 @@ export function StyleEditor({ style, onChange, serverName, requestEmail }) {
           <span className="muted small">
             Placeholders you can use: {TEMPLATE_PLACEHOLDERS.map((p) => (
               <code key={p} className="placeholder-chip">{p}</code>
-            ))} — replaced with your server name, title, and description.
+            ))} — replaced with your server name, title, description, card color, and accent color.
             Fills the whole page behind the card, in a sandboxed frame with no
-            scripts. It cannot hide the visitor warning or the sign-in / consent card.
+            scripts. It cannot hide the bottom warning bar or the main sign-in / consent card; design that card with the fields above.
           </span>
         </div>
         {!checked.ok && (
