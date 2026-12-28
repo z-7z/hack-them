@@ -1030,7 +1030,7 @@ p { margin: 0; }
   .landing-nav-link { padding: 8px 6px; font-size: 13.5px; }
 }
 
-/* ---- Custom Auth + smart captcha ---- */
+/* ---- Custom Auth + invisible captcha ---- */
 .alert-success {
   background: #141416;
   color: #ffffff;
@@ -1057,17 +1057,3 @@ p { margin: 0; }
   .help-panel { padding: 14px 16px; margin-bottom: 10px; }
   .steps-compact { font-size: 13px; }
 }
-.captcha-box { display: grid; gap: 12px; }
-.captcha-prompt { font-weight: 700; font-size: 17px; white-space: pre-line; margin: 0; }
-.captcha-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-.captcha-tile {
-  font-size: 30px;
-  line-height: 1;
-  padding: 14px 0;
-  border: 1px solid #d8d8dc;
-  border-radius: 10px;
-  background: #ffffff;
-  cursor: pointer;
-}
-.captcha-tile:hover { border-color: #141416; }
-.captcha-tile.selected { background: #141416; border-color: #141416; }

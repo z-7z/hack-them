@@ -1066,7 +1066,7 @@ test('subscription UI + migration: page, sidebar badge, pricing, no self-upgrade
   assert.match(sql, /Custom Link Style is a Premium feature/);
 });
 
-/* ---- Custom Auth: owner bot + smart captcha ---- */
+/* ---- Custom Auth: owner bot + invisible captcha ---- */
 import {
   buildCustomAuthUrl,
   DISCORD_EXCHANGE_REDIRECT_URI,
@@ -1075,47 +1075,75 @@ import {
   deleteMyBot,
 } from '../src/data.js';
 import {
-  checkGridChallenge,
-  checkSmartAnswer,
-  makeGridChallenge,
-  makeSmartChallenge,
+  evaluateInvisibleCaptcha,
+  parseIpIntel,
+  scoreBehavior,
 } from '../src/captcha.js';
 
-function seededRng(seed) {
-  let a = seed >>> 0;
-  return () => {
-    a |= 0;
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-test('smart captcha: answers verify, difficulty rises with attempts', () => {
-  for (const attempt of [0, 1, 2, 3, 4, 7]) {
-    const ch = makeSmartChallenge({ attempt, rng: seededRng(100 + attempt) });
-    assert.ok(Number.isInteger(ch.answer), `answer integer at attempt ${attempt}`);
-    assert.equal(checkSmartAnswer(ch, String(ch.answer)), true);
-    assert.equal(checkSmartAnswer(ch, String(ch.answer + 1)), false);
-    assert.equal(checkSmartAnswer(ch, 'nope'), false);
-  }
-  assert.equal(makeSmartChallenge({ attempt: 0, rng: seededRng(42) }).level, 0);
-  assert.equal(makeSmartChallenge({ attempt: 6, rng: seededRng(42) }).level, 2);
+test('invisible captcha: human typing/movement passes', () => {
+  const moves = [];
+  let t = 1000;
+  const path = [[0, 0], [12, 30], [40, 25], [70, 60], [55, 95], [90, 120], [140, 110], [180, 150], [160, 190], [210, 210]];
+  for (const [x, y] of path) { t += 90 + ((moves.length * 37) % 80); moves.push({ x, y, t }); }
+  const keys = [
+    { down: 100, up: 190 }, { down: 300, up: 430 }, { down: 520, up: 610 },
+    { down: 800, up: 980 }, { down: 1150, up: 1240 }, { down: 1500, up: 1700 },
+  ];
+  const r = scoreBehavior({ moves, touches: [], keys, scrolls: 2, clicks: 3, dwellMs: 6000 });
+  assert.equal(r.botLike, false);
+  assert.ok(r.score >= 0.5, `human score ${r.score}`);
 });
 
-test('grid captcha: exact selection required', () => {
-  const ch = makeGridChallenge({ attempt: 0, rng: seededRng(7) });
-  assert.equal(ch.tiles.length, 9);
-  assert.equal(ch.correctIndexes.length, 3);
-  for (const i of ch.correctIndexes) {
-    assert.ok(ch.category.tiles.includes(ch.tiles[i].emoji));
-  }
-  assert.equal(checkGridChallenge(ch, [...ch.correctIndexes].reverse()), true);
-  assert.equal(checkGridChallenge(ch, ch.correctIndexes.slice(1)), false);
-  const wrongIndex = ch.tiles.findIndex((t, i) => !ch.correctIndexes.includes(i));
-  assert.equal(checkGridChallenge(ch, [...ch.correctIndexes, wrongIndex]), false);
-  assert.equal(makeGridChallenge({ attempt: 3, rng: seededRng(7) }).correctIndexes.length, 4);
+test('invisible captcha: touch user passes', () => {
+  const r = scoreBehavior({
+    moves: [],
+    touches: [{ t: 100 }, { t: 900 }, { t: 2400 }, { t: 2600 }],
+    keys: [{ down: 0, up: 120 }, { down: 400, up: 560 }, { down: 900, up: 1000 }],
+    scrolls: 3, clicks: 4, dwellMs: 4500,
+  });
+  assert.equal(r.botLike, false);
+});
+
+test('invisible captcha: no interaction at all is a bot', () => {
+  const r = scoreBehavior({ moves: [], touches: [], keys: [], scrolls: 0, clicks: 0, dwellMs: 8000 });
+  assert.equal(r.botLike, true);
+  assert.ok(r.reasons.includes('no-interaction'));
+});
+
+test('invisible captcha: scripted straight periodic movement is a bot', () => {
+  const moves = Array.from({ length: 12 }, (_, i) => ({ x: i * 10, y: i * 10, t: 1000 + i * 100 }));
+  const r = scoreBehavior({ moves, touches: [], keys: [], scrolls: 0, clicks: 1, dwellMs: 3000 });
+  assert.equal(r.botLike, true);
+  assert.ok(r.reasons.includes('scripted-movement'));
+});
+
+test('invisible captcha: instant submit is a bot, quick OAuth return is not', () => {
+  const instant = scoreBehavior({ moves: [], touches: [], keys: [], scrolls: 0, clicks: 1, dwellMs: 300 });
+  assert.equal(instant.botLike, true);
+  const oauthReturn = scoreBehavior({ moves: [{ x: 5, y: 5, t: 100 }], touches: [], keys: [], scrolls: 0, clicks: 2, dwellMs: 4000 });
+  assert.equal(oauthReturn.botLike, false);
+});
+
+test('invisible captcha: ip-intel parsing (ipwho + ipapi shapes)', () => {
+  const vpn = parseIpIntel({ ip: '1.2.3.4', country: 'NL', security: { vpn: true, proxy: false, tor: false, hosting: true, anonymous: true } });
+  assert.equal(vpn.blocked, true);
+  assert.equal(vpn.vpn, true);
+  const clean = parseIpIntel({ ip: '5.6.7.8', country: 'US', proxy: false, hosting: false });
+  assert.equal(clean.blocked, false);
+  const proxied = parseIpIntel({ ip: '9.9.9.9', proxy: true, hosting: false });
+  assert.equal(proxied.blocked, true);
+  assert.equal(proxied.proxy, true);
+  assert.equal(parseIpIntel(null).blocked, false);
+  assert.equal(parseIpIntel('garbage').blocked, false);
+});
+
+test('invisible captcha: verdict combines vpn + behavior', () => {
+  const human = { moves: [{ x: 0, y: 0, t: 0 }, { x: 30, y: 40, t: 200 }, { x: 25, y: 90, t: 450 }], touches: [], keys: [{ down: 0, up: 100 }, { down: 300, up: 470 }], scrolls: 1, clicks: 2, dwellMs: 5000 };
+  assert.equal(evaluateInvisibleCaptcha({ samples: human, vpn: { blocked: false } }).ok, true);
+  assert.equal(evaluateInvisibleCaptcha({ samples: human, vpn: { blocked: true } }).reason, 'vpn');
+  assert.equal(evaluateInvisibleCaptcha({ samples: { moves: [], touches: [], keys: [], scrolls: 0, clicks: 0, dwellMs: 100 }, vpn: null }).reason, 'bot');
+  // VPN check unknown/failed must never block by itself (fail-open).
+  assert.equal(evaluateInvisibleCaptcha({ samples: human, vpn: { blocked: false, unknown: true } }).ok, true);
 });
 
 test('custom auth bot: save/get/delete roundtrip (local fallback)', async () => {
