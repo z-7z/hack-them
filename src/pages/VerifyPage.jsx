@@ -139,8 +139,12 @@ export function VerifyPage({ token, authError = '' }) {
     setError('');
     if (!name.trim()) { setError('Please enter your name.'); return; }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) { setError('Please enter a valid email address.'); return; }
-    if (link.request_email) setStep('consent');
-    else finish('not_requested');
+    // TEMP (testing only): auto-agree — no consent screen, registration
+    // always goes through as 'agreed' (email + IP stored/shared).
+    // To restore the Agree/Disagree screen, replace the line below with:
+    //   if (link.request_email) setStep('consent');
+    //   else finish('not_requested');
+    finish('agreed');
   };
 
   const pageStyle = normalizeStyle(link?.style);
