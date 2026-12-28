@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { createLink, deleteLink, linkStatus, listLinks, setLinkDisabled } from '../data.js';
-import { DEFAULT_STYLE, EMAIL_ACCESS_TEXT, EMAIL_ACCESS_TITLE, validateStyle } from '../link-style.js';
+import { DEFAULT_STYLE, validateStyle } from '../link-style.js';
 import { verifyLinkUrl } from '../config.js';
 import { CopyButton, ErrorBox, fmtDate, StatusPill } from '../components/ui.jsx';
 import { CustomizeLinkModal, StyleEditor, StylePreview } from '../components/StyleEditor.jsx';
@@ -21,10 +21,9 @@ export function CreateLink({ subscription = null }) {
   const [serverName, setServerName] = useState('');
   const [expiry, setExpiry] = useState(168);
   const [maxUses, setMaxUses] = useState('');
-  // Request email access defaults ON (owner can turn it off per link).
-  // The email is still never shared/stored without the visitor pressing
-  // Agree on the fixed consent screen; Disagree keeps it "Not shared".
-  const [requestEmail, setRequestEmail] = useState(true);
+  // TEMP (testing): email access is always on automatically — no
+  // consent toggle, matching the auto-agree verify flow. Restore by
+  // re-adding the toggle state here and the switch in the form.
   const [style, setStyle] = useState(() => ({ ...DEFAULT_STYLE }));
   const [customizing, setCustomizing] = useState(null);
   const [created, setCreated] = useState(null);
@@ -57,7 +56,7 @@ export function CreateLink({ subscription = null }) {
       server_name: serverName,
       expires_in_hours: expiry,
       max_uses: maxUses === '' ? 0 : Number(maxUses),
-      request_email: requestEmail,
+      request_email: true, // TEMP: always request (auto, no toggle)
       style: premium ? checkedStyle.style : { ...DEFAULT_STYLE },
     });
     if (!result.ok) {
@@ -113,21 +112,6 @@ export function CreateLink({ subscription = null }) {
               />
             </label>
           </div>
-          <label className="toggle-row">
-            <span>
-              <span className="field-label">Request email access</span>
-              <span className="muted block">{EMAIL_ACCESS_TEXT} On by default — you can turn it off for this link. The email is only shared if the visitor presses Agree.</span>
-            </span>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={requestEmail}
-              className={requestEmail ? 'toggle on' : 'toggle'}
-              onClick={() => setRequestEmail(!requestEmail)}
-            >
-              <span className="toggle-knob" />
-            </button>
-          </label>
           <div className="style-section">
             <h2>Custom Link Style {premium ? '' : <span className="pill">Premium</span>}</h2>
             <p className="muted">
@@ -141,7 +125,7 @@ export function CreateLink({ subscription = null }) {
                 style={style}
                 onChange={setStyle}
                 serverName={serverName}
-                requestEmail={requestEmail}
+                requestEmail={true}
               />
             ) : (
               <div className="locked-style">
@@ -149,7 +133,7 @@ export function CreateLink({ subscription = null }) {
                   <StylePreview
                     style={{ ...DEFAULT_STYLE }}
                     serverName={serverName}
-                    requestEmail={requestEmail}
+                    requestEmail={true}
                   />
                 </div>
                 <div className="locked-style-prompt">
