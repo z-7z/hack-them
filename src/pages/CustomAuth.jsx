@@ -265,14 +265,14 @@ export function CustomAuth({ subscription = null }) {
             {!bot?.configured && <p className="muted small">Save your bot first, then run the test.</p>}
           </section>
 
-          <section className="panel">
+          <section className="panel help-panel">
             <h2>How to get these from Discord</h2>
-            <ol className="steps">
+            <ol className="steps steps-compact">
               <li>Go to the Discord Developer Portal → Applications → New Application (your bot).</li>
               <li>Open <strong>OAuth2</strong> and copy the <strong>Application ID</strong> and <strong>Client Secret</strong>.</li>
               <li>In <strong>OAuth2 → Redirects</strong>, add the Redirect URI shown above.</li>
               <li>(Optional) Open <strong>Bot</strong> and copy the token if you want it stored.</li>
-              <li>Paste the values here, save, and run the test above. Visitors on your links then tap <strong>Login With Discord</strong> and sign in with your application to get verified.</li>
+              <li>Paste the values here, save, and run the test above — visitors then tap <strong>Login With Discord</strong> on your links.</li>
             </ol>
           </section>
         </>
