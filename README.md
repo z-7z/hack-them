@@ -1,192 +1,251 @@
-# PROJECT_NAME
+# Fake Verification Links For Steal Informations
 
-Verification links for Discord servers. Server owners create a link;
-visitors register through it (name + email, or Discord sign-in) and the
-owner sees every verified user in the dashboard.
+A security-awareness simulator for Discord communities. Server owners
+can create realistic-looking **fully verification pages** to teach
+members how fake verification flows work and help them recognize
+suspicious links.
 
-The landing page is public — no account needed to visit the site.
-Owner pages (Dashboard, Create Link, All Users, Subscription, Custom
-Auth) require sign-in, and each owner only ever sees their own links
-and users (enforced by Row Level Security).
+This project is for authorized, transparent security training. It must
+not collect real passwords, Discord session tokens, authentication
+codes, or private information. Visitors are clearly told when they are
+participating in a simulation.
 
 ## Features
 
-- **Verification links** — expiry, max uses, disable anytime. Links are
-  stored in Supabase, never in the browser.
-- **Visitor registration** — name + email form, or Discord sign-in
-  (captures Discord ID, username, avatar, and email when shared).
-  Duplicate emails/Discord IDs per link are rejected, duplicate IPs
-  are flagged in All Users.
-- **Invisible captcha** — no puzzles or widgets. Passive behavior
-  tracking (pointer movement, touches, keystroke timing, clicks,
-  scroll) plus VPN/proxy/Tor detection on the visitor's IP.
-- **Custom Auth (Premium)** — owners can verify visitors through their
-  own Discord application instead of the shared Discord login. Secrets
-  are exchanged server-side by a Supabase Edge Function; the Custom
-  Auth page includes a live OAuth2 test button ("Run Your Auth").
-- **Custom Link Style (Premium)** — per-link verify-page styling with
-  live preview: colors, logo/background images, custom title,
-  description, button text, card/button/textbox design fields, and
-  sandboxed custom HTML/CSS (no scripts, behind the main card).
-- **Plans** — Free and Premium (`verify_subscriptions`). There is no
-  payment flow yet; Premium is activated manually by a site admin
-  (SQL in the migration notes below). Site admins are configured in
-  `src/admins.js`.
-- **Download Users** — export every verified user as a ZIP of JSON
-  files from All Users.
+-   **Simulation links** --- create unique links with expiration dates
+    and maximum-use limits. Disable or delete links at any time.
+-   **Demo visitor flow** --- visitors can enter a display name and an
+    optional training-only email alias. The page clearly identifies the
+    exercise as a simulation before submission.
+-   **Discord sign-in (optional)** --- use legitimate Discord OAuth only
+    when needed for an explicitly disclosed training exercise. Request
+    the minimum scopes, never ask for passwords or verification codes,
+    and explain what profile fields will be shared.
+-   **Owner dashboard** --- view only the links and simulation results
+    belonging to the signed-in owner.
+-   **Duplicate detection** --- flag repeated demo submissions for
+    review. Do not use IP addresses as covert identity trackers.
+-   **Abuse prevention** --- expiry, usage limits, rate limits, and the
+    ability to disable links immediately.
+-   **Custom page style (Premium)** --- configure colors, logo,
+    background, title, description, button text, card design, and
+    textbox design. Custom HTML/CSS is sanitized and sandboxed; scripts
+    are not allowed.
+-   **Plans** --- Free and Premium tiers. Premium can be enabled
+    manually by a site administrator until a payment provider is
+    integrated.
+-   **Export results** --- download simulation results as JSON files in
+    a ZIP archive.
+
+## Privacy and safety requirements
+
+-   Never imitate Discord in a way that claims the page is an official
+    Discord page.
+-   Display a clear training/simulation notice before collecting any
+    information.
+-   Never collect Discord passwords, session tokens, MFA codes, recovery
+    codes, or browser cookies.
+-   Do not perform covert IP, VPN, proxy, or Tor identification. If
+    basic abuse prevention requires network metadata, minimize it,
+    document it, restrict access, and apply a short retention period.
+-   Collect only fields needed for the exercise and provide a clear
+    privacy notice.
+-   Provide a way to delete test submissions.
+-   Use Discord OAuth only through the official authorization flow and
+    only with informed consent.
+-   Do not share or sell visitor data.
 
 ## Tech stack
 
-- React 18 + Vite (hash routing, no server rewrites needed)
-- Supabase (Postgres, Auth, Edge Functions) via `@supabase/supabase-js`
-- Deploys as a static site (`vercel.json` + `public/_redirects` included)
+-   React 18 + Vite
+-   Supabase (Postgres, Auth, Edge Functions) via
+    `@supabase/supabase-js`
+-   Static deployment on Vercel
+-   Hash-based routing
 
 ## Quick start
 
 Prerequisites: Node.js 18+ and a Supabase project.
 
-```bash
+``` bash
 npm install
-cp .env.example .env   # then fill in your Supabase values
+cp .env.example .env
 npm run dev
 ```
 
-Without Supabase env values, `npm run dev` uses a localStorage fallback
-(for local experiments and the test suite only — production builds
-require Supabase and show a configuration error instead).
+Fill in the Supabase values in `.env` before running the app.
+
+Without Supabase environment values, the development server may use a
+local-only mock data adapter for interface testing. Production builds
+must fail safely when required configuration is missing.
 
 ## Environment variables
 
-| Variable | Required | Description |
-|---|---|---|
-| `VITE_SUPABASE_URL` | Yes | Your Supabase project URL |
-| `VITE_SUPABASE_ANON_KEY` | Yes | Anon/publishable key (public by design, protected by RLS) |
-| `VITE_VERIFY_LINK_ORIGIN` | No | Origin used in generated verification links. Defaults to the value in `src/config.js`; set this to your own link domain. |
+  ---------------------------------------------------------------------------
+  Variable                    Required                Description
+  --------------------------- ----------------------- -----------------------
+  `VITE_SUPABASE_URL`         Yes                     Supabase project URL
 
-> **Never** put the `service_role` key in frontend code, host frontend
-> variables, or any committed file. The committed `.env.production`
-> contains only the public project URL and anon/publishable key for
-> this deployment — replace it with your own values (or delete it and
-> set host environment variables) when self-hosting.
+  `VITE_SUPABASE_ANON_KEY`    Yes                     Public anon/publishable
+                                                      key, protected by RLS
+
+  `VITE_VERIFY_LINK_ORIGIN`   No                      Public origin used for
+                                                      generated simulation
+                                                      links
+  ---------------------------------------------------------------------------
+
+Never put the Supabase `service_role` key in frontend code, browser
+storage, client-side environment variables, or committed files. Keep
+privileged secrets inside server-side Edge Functions.
 
 ## Database setup
 
-Run `supabase/migrations/20261227222633_verify.sql` in the Supabase SQL
-Editor (or `supabase db push`). It is idempotent and creates:
+Apply the SQL migration in `supabase/migrations/` using the Supabase SQL
+Editor or Supabase CLI.
 
-- `verify_links` / `verify_users` tables with unique constraints
-  (one verification per email hash / Discord ID per link)
-- Row Level Security: owners manage only their own links and read only
-  their own users; visitors cannot write tables directly
-- `verify_links.style` (jsonb) for Custom Link Style
-- `verify_subscriptions` + `get_my_subscription()` (expired Premium
-  resolves back to Free) and a trigger rejecting non-default styles
-  from non-Premium owners
-- `owner_bots` for Custom Auth (owner-only RLS, Premium-only writes)
-- RPCs: `get_verify_link(p_token)` (public link lookup) and
-  `submit_verification(...)` (validates the link under a row lock,
-  rejects duplicates, enforces uses atomically)
+The schema should provide:
 
-### Auth providers
+-   `simulation_links` --- owner-created training links, expiration,
+    usage limits, enabled state, and safe display configuration.
+-   `simulation_submissions` --- minimum necessary training results,
+    linked to a simulation link.
+-   `verify_subscriptions` --- owner plan and expiry information.
+-   Row Level Security --- owners can manage only their own links and
+    view only their own results.
+-   Public submission RPC --- validates a link, checks expiry and usage
+    limits atomically, and accepts only permitted demo fields.
+-   Server-side validation --- rejects unexpected fields and limits
+    request size and frequency.
+
+Visitors must not be able to write directly to protected tables. Public
+submission should go through a narrowly scoped server-side function or
+RPC with strict validation.
+
+## Authentication
 
 In Supabase → Authentication:
 
-- Enable **Email** sign-ups (owner accounts).
-- Enable **Discord** OAuth with your Discord application's client
-  ID/secret (owner login + the shared visitor Discord login).
-- Add redirect URLs for every origin you serve, e.g.
-  `https://<dashboard-domain>/**`, `https://<link-domain>/**`, and
-  `http://localhost:5173/**` for local development.
+-   Enable Email sign-in for site owners.
+-   Enable Discord OAuth only if the application uses the official
+    Discord authorization flow.
+-   Configure exact redirect URLs for each deployed origin and local
+    development.
+-   Request only the OAuth scopes required by the feature.
+-   Explain the requested scopes and shared profile fields before
+    redirecting visitors.
 
-### Custom Auth Edge Function
+## Custom page styling
 
-The owner-bot flow needs a `discord-exchange` Supabase Edge Function
-deployed on your project (it exchanges the Discord code with the
-owner's secret server-side and redirects back with a one-time code).
-The Redirect URI to register in your Discord app is shown on the
-Custom Auth page once the function is deployed.
+Premium owners can customize each simulation page with:
 
-### Grant Premium manually (site admins, SQL Editor)
+-   Theme colors
+-   Logo and background image
+-   Page title and description
+-   Button label
+-   Card, button, and input appearance
+-   Sanitized custom HTML/CSS behind the main content card
 
-By account email, for 30 days:
+Custom content must not support JavaScript, external form submission,
+hidden fields, credential prompts, or deceptive browser overlays. Render
+it in a restricted sandbox.
 
-```sql
-insert into public.verify_subscriptions (user_id, plan, status, expires_at)
-select id, 'premium', 'active', now() + interval '30 days'
-from auth.users
-where lower(email) = lower('customer@example.com')
-on conflict (user_id) do update
-  set plan = 'premium', status = 'active',
-      expires_at = excluded.expires_at, updated_at = now();
-```
+## Plans
 
-By user UUID, no expiry:
+The project supports Free and Premium plans. Until billing is
+implemented, a site administrator may activate Premium manually through
+a controlled administrative process.
 
-```sql
-insert into public.verify_subscriptions (user_id, plan, status, expires_at)
-values ('<user-uuid>', 'premium', 'active', null)
-on conflict (user_id) do update
-  set plan = 'premium', status = 'active',
-      expires_at = null, updated_at = now();
-```
-
-Revoke / downgrade to Free:
-
-```sql
-update public.verify_subscriptions
-set plan = 'free', status = 'cancelled', updated_at = now()
-where user_id = (select id from auth.users where lower(email) = lower('customer@example.com'));
-```
+Do not expose administrative database credentials or privileged
+subscription controls in the frontend.
 
 ## Deployment
 
-Static hosting (Vercel works out of the box):
+Vercel configuration:
 
-- Build command: `npm run build` · Output: `dist`
-- Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (and optionally
-  `VITE_VERIFY_LINK_ORIGIN`) in the host's environment variables, then
-  redeploy.
-- Point your dashboard domain and link domain at the deployment, and
-  add both origins to Supabase Auth redirect URLs (see above).
+-   Build command: `npm run build`
+-   Output directory: `dist`
+-   Configure `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, and
+    optionally `VITE_VERIFY_LINK_ORIGIN`.
+-   Add the deployed origins to Supabase Auth redirect URL settings.
+-   Redeploy after changing environment variables.
 
-## Project structure
+## Suggested project structure
 
-```
+``` text
 src/
-  App.jsx            router/composition (hash routing + auth gate)
-  pages/             Landing, Login, Dashboard, CreateLink, AllUsers,
-                     Subscription, CustomAuth, VerifyPage
-  components/        Shell, StyleEditor, PlanCards, ui
-  data.js            storage/auth data layer (Supabase + local fallback)
-  captcha.js         invisible captcha (behavior scoring + VPN detection)
-  link-style.js      style validation, presets, sandboxed layer builder
-  subscription.js    plan features/comparison, expiry resolution
-  config.js          link/API origin constants
-  admins.js          site admin credits (replace with your own)
-  ...
-supabase/migrations/ database schema, RLS, RPCs
-tests/               node test suite
+  App.jsx
+  pages/
+    Landing.jsx
+    Login.jsx
+    Dashboard.jsx
+    CreateLink.jsx
+    AllUsers.jsx
+    Subscription.jsx
+    VerifyPage.jsx
+  components/
+    Shell.jsx
+    StyleEditor.jsx
+    PlanCards.jsx
+    ui/
+  data.js
+  link-style.js
+  subscription.js
+  config.js
+  admins.js
+supabase/
+  migrations/
+  functions/
+tests/
+
+public/
+vercel.json
+.env.example
+README.md
 ```
 
 ## Scripts
 
-```bash
+``` bash
 npm run dev      # local development server
-npm test         # test suite (data layer, style, captcha, export, plans)
-npm run build    # production build into dist/
+npm test         # test suite
+npm run build    # production build
 npm run preview  # preview the production build
 ```
 
-Routing is hash-based (`#/dashboard`, `#/create`, `#/users`,
-`#/subscription`, `#/custom-auth`, `#/verify/<token>`) so verification
-links work on static hosting without server rewrites.
+## Routing
+
+Hash-based routes:
+
+-   `#/` --- public landing page
+-   `#/login` --- owner sign-in
+-   `#/dashboard` --- owner dashboard
+-   `#/create` --- create a simulation link
+-   `#/users` --- simulation results
+-   `#/subscription` --- plan information
+-   `#/verify/<token>` --- visitor-facing training simulation
+
+## Testing
+
+The test suite should cover:
+
+-   Link expiration and maximum-use enforcement
+-   Atomic usage counting
+-   Owner isolation and Row Level Security
+-   Rejection of unexpected submission fields
+-   Duplicate demo-submission handling
+-   Sanitization of custom page styles
+-   Export correctness
+-   Subscription expiry and plan restrictions
+-   Missing production configuration
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md).
+Contributions should preserve the project's privacy and security
+requirements. Do not add credential collection, covert tracking,
+deceptive OAuth flows, or mechanisms for accessing visitor accounts.
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT --- see `LICENSE`.
 
 Copyright (c) 2026 PROJECT_NAME
