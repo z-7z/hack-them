@@ -7,6 +7,7 @@ import { PlanBadge } from './PlanCards.jsx';
 const NAV = [
   { page: 'dashboard', label: 'Dashboard', href: '#/dashboard' },
   { page: 'create', label: 'Create Link', href: '#/create' },
+  { page: 'custom-auth', label: 'Custom Auth', href: '#/custom-auth' },
   { page: 'users', label: 'All Users', href: '#/users' },
   { page: 'subscription', label: 'Subscription', href: '#/subscription' },
 ];

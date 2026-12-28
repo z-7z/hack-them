@@ -299,3 +299,23 @@ included.
    comparison, and activation steps show. On Free, Create Link shows
    the locked Custom Link Style preview and default-style links still
    create; on Premium, the style editor unlocks.
+
+## Custom Auth (owner Discord bot, Premium)
+
+Premium owners can verify visitors through **their own** Discord application
+instead of the shared Verify Discord login.
+
+1. Go to **Custom Auth** in the sidebar and paste your Discord application's
+   **Application ID** and **OAuth Secret** (optional Bot Token), then save.
+2. In the Discord Developer Portal → your application → **OAuth2 → Redirects**,
+   add the Redirect URI shown on the Custom Auth page:
+   `https://pazecqomkwyhtlsexlkr.supabase.co/functions/v1/discord-exchange`
+3. Visitors on your links then see a **Run Your Auth** button: they sign in with
+   your application (handled server-side by the `discord-exchange` edge
+   function — your secret never reaches the browser), pass the smart captcha
+   (adaptive math/sequence challenge, then a visual grid), and land on the
+   verified page. No Verify account is needed for visitors; the captcha gate
+   also applies to the shared-Discord and email-form paths.
+
+The OAuth Secret is stored in `public.owner_bots` behind owner-only RLS with
+Premium-only writes. Cloudflare Turnstile can be layered in later.

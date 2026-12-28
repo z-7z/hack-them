@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  buildCustomAuthUrl,
   captureDiscordIdentity,
+  claimCustomDiscord,
   fetchPublicIp,
   getCurrentSessionUser,
   getLinkByToken,
@@ -18,6 +20,7 @@ import {
 } from '../link-style.js';
 import { isSupabaseConfigured } from '../supabase.js';
 import { BrandMark } from '../components/ui.jsx';
+import { SmartCaptcha } from '../components/SmartCaptcha.jsx';
 import { CustomHtmlFrame } from '../components/StyleEditor.jsx';
 import { PENDING_TOKEN_KEY, VISITOR_TOKEN_KEY } from '../session-keys.js';
 
@@ -33,12 +36,13 @@ export function VerifyPage({ token, authError = '' }) {
   const [reload, setReload] = useState(0);
   const [discordId, setDiscordId] = useState(null);
   const [discordProfile, setDiscordProfile] = useState(null);
+  const [pendingCompletion, setPendingCompletion] = useState(null);
   // 'visitor' = this session came from Discord OAuth started on this link;
   // 'existing' = a session already existed before opening the link (likely
   // the owner) and must not be silently replaced.
   const [sessionKind, setSessionKind] = useState(null);
   const [sessionEmail, setSessionEmail] = useState('');
-  const [step, setStep] = useState('form'); // form | consent | done
+  const [step, setStep] = useState('form'); // form | captcha | consent | done
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   // Surface a Discord OAuth callback error instead of silently
@@ -90,6 +94,48 @@ export function VerifyPage({ token, authError = '' }) {
         if (mounted) setError(e?.message || 'Could not check your session.');
       }
     })();
+    return () => { mounted = false; };
+  }, [token]);
+
+  // Custom Auth return: the discord-exchange edge function redirects back
+  // with ?auth_code=... (query string, before the hash route). Claim the
+  // one-time code for the Discord profile, then gate completion behind
+  // the captcha step. Errors land back on the form with a message.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const authCode = params.get('auth_code');
+    const authError = params.get('auth_error');
+    if (!authCode && !authError) return;
+    const cleanUrl = () => {
+      params.delete('auth_code');
+      params.delete('auth_error');
+      const qs = params.toString();
+      window.history.replaceState(null, '', `${window.location.pathname}${qs ? `?${qs}` : ''}${window.location.hash}`);
+    };
+    if (authError) {
+      cleanUrl();
+      setError('Discord login failed or was cancelled. Please try again.');
+      return;
+    }
+    cleanUrl();
+    let mounted = true;
+    claimCustomDiscord(authCode)
+      .then((profile) => {
+        if (!mounted || !profile?.discord_id) return;
+        const completion = {
+          name: profile.username || '',
+          email: profile.email || '',
+          discord_id: profile.discord_id,
+        };
+        setDiscordId(profile.discord_id);
+        if (completion.name) setName((c) => c || completion.name);
+        if (completion.email) setEmail((c) => c || completion.email);
+        setPendingCompletion(completion);
+        setStep('captcha');
+      })
+      .catch((e) => {
+        if (mounted) setError(e?.message || 'Discord login failed. Please try again.');
+      });
     return () => { mounted = false; };
   }, [token]);
 
@@ -146,21 +192,22 @@ export function VerifyPage({ token, authError = '' }) {
   const autoSubmitRef = useRef(false);
 
   // Discord fast-path: when the visitor returns from Discord OAuth with a
-  // name + email on their profile and the link is active, complete the
-  // verification immediately (lands on the done screen) instead of
-  // making them submit the prefilled form. Incomplete profiles fall
-  // back to the manual form; failures surface as a form error to retry.
+  // name + email on their profile and the link is active, skip the manual
+  // form and go straight to the captcha gate (no account needed); passing
+  // it completes verification onto the done screen. Incomplete profiles
+  // fall back to the manual form; failures surface as a form error.
   useEffect(() => {
     if (!discordProfile || autoSubmitRef.current) return;
     if (!linkLoaded || !link || step !== 'form') return;
     if (linkStatus(link) !== 'active') return;
     if (!discordProfile.name || !discordProfile.email) return;
     autoSubmitRef.current = true;
-    finish('agreed', {
+    setPendingCompletion({
       name: discordProfile.name,
       email: discordProfile.email,
       discord_id: discordProfile.discord_id,
     });
+    setStep('captcha');
   }, [discordProfile, linkLoaded, link, step]);
 
   const submitForm = (e) => {
@@ -168,12 +215,11 @@ export function VerifyPage({ token, authError = '' }) {
     setError('');
     if (!name.trim()) { setError('Please enter your name.'); return; }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) { setError('Please enter a valid email address.'); return; }
-    // TEMP (testing only): auto-agree — no consent screen, registration
-    // always goes through as 'agreed' (email + IP stored/shared).
-    // To restore the Agree/Disagree screen, replace the line below with:
-    //   if (link.request_email) setStep('consent');
-    //   else finish('not_requested');
-    finish('agreed');
+    // TEMP (testing only): auto-agree — no consent screen. Entry needs no
+    // account, but the captcha gate must pass first; passing it registers
+    // as 'agreed' (email + IP stored/shared).
+    setPendingCompletion({ name: name.trim(), email: email.trim(), discord_id: discordId });
+    setStep('captcha');
   };
 
   const pageStyle = normalizeStyle(link?.style);
@@ -252,6 +298,28 @@ export function VerifyPage({ token, authError = '' }) {
             <p className="muted small">Server owner? Sign in to view this user in All Users.</p>
             <a className="btn btn-secondary" href="#/users">Owner sign in</a>
           </div>
+        ) : step === 'captcha' ? (
+          <div className="verify-body">
+            <h1>Verify you're human</h1>
+            <p className="muted">
+              Solve this quick check to finish verifying for{' '}
+              <strong>{link.server_name}</strong>. No account needed.
+            </p>
+            {error && <p className="alert alert-error">{error}</p>}
+            <SmartCaptcha
+              onPass={() => {
+                if (pendingCompletion) finish('agreed', pendingCompletion);
+              }}
+            />
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              disabled={busy}
+              onClick={() => { setStep('form'); setPendingCompletion(null); }}
+            >
+              Back
+            </button>
+          </div>
         ) : step === 'consent' ? (
           <div className="verify-body">
             <h1>{EMAIL_ACCESS_TITLE}</h1>
@@ -303,6 +371,20 @@ export function VerifyPage({ token, authError = '' }) {
                   Sign out and continue with Discord
                 </button>
               </>
+            ) : link.has_custom_auth ? (
+              <button
+                type="button"
+                className="btn btn-primary btn-block btn-discord btn-custom-auth"
+                onClick={() => {
+                  window.location.href = buildCustomAuthUrl({
+                    token,
+                    applicationId: link.custom_app_id,
+                    origin: window.location.origin,
+                  });
+                }}
+              >
+                Run Your Auth
+              </button>
             ) : (
               <button
                 type="button"

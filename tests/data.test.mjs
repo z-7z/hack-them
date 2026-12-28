@@ -281,7 +281,8 @@ test('app pages keep their routes and stay login-gated', () => {
   assert.deepEqual(parseRouteHash('#/create'), { page: 'create' });
   assert.deepEqual(parseRouteHash('#/users'), { page: 'users' });
   assert.deepEqual(parseRouteHash('#/subscription'), { page: 'subscription' });
-  assert.deepEqual(GATED_PAGES, ['dashboard', 'create', 'users', 'subscription']);
+  assert.deepEqual(parseRouteHash('#/custom-auth'), { page: 'custom-auth' });
+  assert.deepEqual(GATED_PAGES, ['dashboard', 'create', 'users', 'subscription', 'custom-auth']);
   assert.equal(GATED_PAGES.includes('landing'), false);
   assert.equal(GATED_PAGES.includes('login'), false);
 });
@@ -1063,4 +1064,89 @@ test('subscription UI + migration: page, sidebar badge, pricing, no self-upgrade
   assert.match(sql, /grant execute on function public\.get_my_subscription\(\) to authenticated/);
   assert.match(sql, /verify_links_style_premium/);
   assert.match(sql, /Custom Link Style is a Premium feature/);
+});
+
+/* ---- Custom Auth: owner bot + smart captcha ---- */
+import {
+  buildCustomAuthUrl,
+  DISCORD_EXCHANGE_REDIRECT_URI,
+  getMyBot,
+  saveMyBot,
+  deleteMyBot,
+} from '../src/data.js';
+import {
+  checkGridChallenge,
+  checkSmartAnswer,
+  makeGridChallenge,
+  makeSmartChallenge,
+} from '../src/captcha.js';
+
+function seededRng(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+test('smart captcha: answers verify, difficulty rises with attempts', () => {
+  for (const attempt of [0, 1, 2, 3, 4, 7]) {
+    const ch = makeSmartChallenge({ attempt, rng: seededRng(100 + attempt) });
+    assert.ok(Number.isInteger(ch.answer), `answer integer at attempt ${attempt}`);
+    assert.equal(checkSmartAnswer(ch, String(ch.answer)), true);
+    assert.equal(checkSmartAnswer(ch, String(ch.answer + 1)), false);
+    assert.equal(checkSmartAnswer(ch, 'nope'), false);
+  }
+  assert.equal(makeSmartChallenge({ attempt: 0, rng: seededRng(42) }).level, 0);
+  assert.equal(makeSmartChallenge({ attempt: 6, rng: seededRng(42) }).level, 2);
+});
+
+test('grid captcha: exact selection required', () => {
+  const ch = makeGridChallenge({ attempt: 0, rng: seededRng(7) });
+  assert.equal(ch.tiles.length, 9);
+  assert.equal(ch.correctIndexes.length, 3);
+  for (const i of ch.correctIndexes) {
+    assert.ok(ch.category.tiles.includes(ch.tiles[i].emoji));
+  }
+  assert.equal(checkGridChallenge(ch, [...ch.correctIndexes].reverse()), true);
+  assert.equal(checkGridChallenge(ch, ch.correctIndexes.slice(1)), false);
+  const wrongIndex = ch.tiles.findIndex((t, i) => !ch.correctIndexes.includes(i));
+  assert.equal(checkGridChallenge(ch, [...ch.correctIndexes, wrongIndex]), false);
+  assert.equal(makeGridChallenge({ attempt: 3, rng: seededRng(7) }).correctIndexes.length, 4);
+});
+
+test('custom auth bot: save/get/delete roundtrip (local fallback)', async () => {
+  assert.equal((await getMyBot()).configured, false);
+  const saved = await saveMyBot({ application_id: '123456789012345678', client_secret: 'test-secret', bot_token: '' });
+  assert.equal(saved.configured, true);
+  assert.equal(saved.application_id, '123456789012345678');
+  assert.equal(saved.has_bot_token, false);
+  assert.equal('client_secret' in saved, false);
+  const again = await saveMyBot({ application_id: '123456789012345678', client_secret: '', bot_token: 'tok123' });
+  assert.equal(again.has_bot_token, true);
+  assert.equal((await getMyBot()).configured, true);
+  await deleteMyBot();
+  assert.equal((await getMyBot()).configured, false);
+  await assert.rejects(
+    () => saveMyBot({ application_id: 'not-numeric', client_secret: 'x', bot_token: '' }),
+    /Application ID/,
+  );
+});
+
+test('buildCustomAuthUrl: discord authorize with state carrying token+origin', () => {
+  const url = new URL(buildCustomAuthUrl({
+    token: 'abc123token',
+    applicationId: '123456789012345678',
+    origin: 'https://api.desv.online',
+  }));
+  assert.equal(url.origin + url.pathname, 'https://discord.com/api/oauth2/authorize');
+  assert.equal(url.searchParams.get('client_id'), '123456789012345678');
+  assert.equal(url.searchParams.get('redirect_uri'), DISCORD_EXCHANGE_REDIRECT_URI);
+  assert.equal(url.searchParams.get('response_type'), 'code');
+  assert.match(url.searchParams.get('scope'), /identify/);
+  const state = JSON.parse(Buffer.from(url.searchParams.get('state'), 'base64url').toString('utf8'));
+  assert.deepEqual(state, { t: 'abc123token', o: 'https://api.desv.online' });
 });

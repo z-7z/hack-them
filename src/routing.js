@@ -9,8 +9,9 @@ export function parseRouteHash(hash) {
   if (path.startsWith('/create')) return { page: 'create' };
   if (path.startsWith('/users')) return { page: 'users' };
   if (path.startsWith('/subscription')) return { page: 'subscription' };
+  if (path.startsWith('/custom-auth')) return { page: 'custom-auth' };
   if (path.startsWith('/dashboard')) return { page: 'dashboard' };
   return { page: 'landing' };
 }
 
-export const GATED_PAGES = ['dashboard', 'create', 'users', 'subscription'];
+export const GATED_PAGES = ['dashboard', 'create', 'users', 'subscription', 'custom-auth'];
