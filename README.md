@@ -310,12 +310,11 @@ instead of the shared Verify Discord login.
 2. In the Discord Developer Portal → your application → **OAuth2 → Redirects**,
    add the Redirect URI shown on the Custom Auth page:
    `https://pazecqomkwyhtlsexlkr.supabase.co/functions/v1/discord-exchange`
-3. Visitors on your links then see a **Run Your Auth** button: they sign in with
-   your application (handled server-side by the `discord-exchange` edge
-   function — your secret never reaches the browser), pass the smart captcha
-   (adaptive math/sequence challenge, then a visual grid), and land on the
-   verified page. No Verify account is needed for visitors; the captcha gate
-   also applies to the shared-Discord and email-form paths.
+3. Visitors on your links then see **Login With Discord** powered by your
+   application (handled server-side by the `discord-exchange` edge function —
+   your secret never reaches the browser) and land on the verified page.
+   The Custom Auth page also has a **Run Your Auth** test button so owners
+   can check their OAuth2 setup before sharing links.
 
 The OAuth Secret is stored in `public.owner_bots` behind owner-only RLS with
 Premium-only writes. Cloudflare Turnstile can be layered in later.

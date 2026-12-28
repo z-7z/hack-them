@@ -487,8 +487,8 @@ grant select, insert, update, delete on public.owner_bots to authenticated;
 
 -- One-time codes created by the discord-exchange edge function after a
 -- successful Discord OAuth exchange with the owner's bot. The verify
--- page claims a code exactly once (edge function marks it used), then
--- must still pass the captcha before registration completes. No client
+-- page claims a code exactly once (edge function marks it used) to
+-- complete registration. No client
 -- policies: only the service role (edge function) can touch this table.
 create table if not exists public.discord_auth_codes (
   code_hash text primary key,

@@ -698,9 +698,10 @@ export const DISCORD_EXCHANGE_REDIRECT_URI = SUPABASE_URL
   ? `${SUPABASE_URL}/functions/v1/discord-exchange`
   : '';
 
-export function buildCustomAuthUrl({ token, applicationId, origin }) {
-  const payload = JSON.stringify({ t: token, o: origin });
-  const bytes = new TextEncoder().encode(payload);
+export function buildCustomAuthUrl({ token, applicationId, origin, test = false, ownerId = null }) {
+  const payload = { t: token, o: origin };
+  if (test) { payload.test = true; payload.owner = ownerId; }
+  const bytes = new TextEncoder().encode(JSON.stringify(payload));
   let bin = '';
   bytes.forEach((b) => { bin += String.fromCharCode(b); });
   const state = btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
