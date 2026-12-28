@@ -1,5 +1,6 @@
 import { SITE_ADMINS_LABEL } from '../admins.js';
 import { BrandMark, initials } from '../components/ui.jsx';
+import { PlanCards } from '../components/PlanCards.jsx';
 
 /* Public landing page (root). App routes stay login-gated. */
 
@@ -24,6 +25,7 @@ export function Landing({ signedIn, authError = '' }) {
         <nav className="landing-nav-links">
           <button type="button" className="landing-nav-link" onClick={() => scrollTo('features')}>Features</button>
           <button type="button" className="landing-nav-link" onClick={() => scrollTo('how-it-works')}>How it works</button>
+          <button type="button" className="landing-nav-link" onClick={() => scrollTo('pricing')}>Pricing</button>
         </nav>
         <div className="landing-nav-actions">
           {signedIn ? (
@@ -104,7 +106,7 @@ export function Landing({ signedIn, authError = '' }) {
               <p>Every verified member in one table, with IP address, consent status, and a duplicate-IP flag.</p>
             </div>
             <div className="feature">
-              <h3>Custom Link Style</h3>
+              <h3>Custom Link Style <span className="pill">Premium</span></h3>
               <p>Colors, logo, background, custom texts, and full-page sandboxed HTML/CSS per link — with a fixed visitor warning that custom code cannot hide.</p>
             </div>
             <div className="feature">
@@ -147,6 +149,15 @@ export function Landing({ signedIn, authError = '' }) {
               “Not shared”. IP addresses are recorded to spot duplicate accounts.
             </p>
           </div>
+        </section>
+
+        <section id="pricing" className="landing-section">
+          <h2>Pricing</h2>
+          <p className="muted landing-section-sub">
+            Start free with the default link style. Premium unlocks Custom
+            Link Style for your own links.
+          </p>
+          <PlanCards signedIn={signedIn} />
         </section>
 
         <section className="landing-cta">

@@ -29,6 +29,14 @@ import {
   SUPABASE_CONFIG_ERROR,
 } from './supabase.js';
 import { normalizeStyle, validateStyle } from './link-style.js';
+import {
+  betaSubscription,
+  canUseCustomStyle,
+  isDefaultStyle,
+  isMissingSubscriptionError,
+  isSiteAdminUser,
+  resolvePlan,
+} from './subscription.js';
 
 // Test hooks (tests/data.test.mjs): inject a mock client and/or force
 // production mode to cover the no-config and error-propagation paths.
@@ -334,6 +342,41 @@ function codeForRpcMessage(message) {
   return 'error';
 }
 
+/* ---------------------------- subscription ---------------------------- */
+
+/**
+ * Current owner's plan. Site admins are always Premium. Beta safety:
+ * if the subscription table/RPC is not applied in production yet, fail
+ * OPEN as Premium beta so nobody is locked out of Custom Link Style
+ * before Arena AI applies the migration; any other error is surfaced.
+ * Local fallback (dev/tests) is Premium beta too.
+ */
+export async function getSubscription() {
+  assertUsable();
+  if (!useSupabase()) return betaSubscription();
+  const user = await getCurrentSessionUser();
+  if (!user) {
+    throw new Error('You must sign in to use Verify. Please sign in and try again.');
+  }
+  if (isSiteAdminUser(user)) return resolvePlan({ user });
+  const { data, error } = await db().rpc('get_my_subscription');
+  if (error) {
+    if (isMissingSubscriptionError(error)) return betaSubscription();
+    throw error;
+  }
+  return resolvePlan({ subscription: data, user });
+}
+
+const PREMIUM_STYLE_ERROR =
+  'Custom Link Style is a Premium feature. Open Subscription to activate Premium, or create the link with the default style.';
+
+/** Gate: non-default style requires Premium (admins/beta included). */
+async function assertStyleAllowed(style) {
+  if (isDefaultStyle(style)) return;
+  const subscription = await getSubscription();
+  if (!canUseCustomStyle(subscription)) throw new Error(PREMIUM_STYLE_ERROR);
+}
+
 /* ------------------------------- Links ------------------------------- */
 
 // If the production database has not had the style migration applied yet,
@@ -381,7 +424,10 @@ export async function createLink({ server_name, expires_in_hours = 168, max_uses
 
   if (useSupabase()) {
     let ownerId;
-    try { ownerId = await requireOwnerId(); } catch (e) { return { ok: false, error: e.message }; }
+    try {
+      ownerId = await requireOwnerId();
+      await assertStyleAllowed(checkedStyle.style);
+    } catch (e) { return { ok: false, error: e.message }; }
     const { data, error } = await db()
       .from('verify_links')
       .insert({
@@ -391,7 +437,9 @@ export async function createLink({ server_name, expires_in_hours = 168, max_uses
         request_email: Boolean(request_email),
         expires_at: expiresAt,
         max_uses: maxUses > 0 ? maxUses : null,
-        style: checkedStyle.style,
+        // Default style is stored as {} so the database trigger can
+        // tell Free links apart from Premium custom styles.
+        style: isDefaultStyle(checkedStyle.style) ? {} : checkedStyle.style,
       })
       .select()
       .single();
@@ -457,9 +505,10 @@ export async function updateLinkStyle(id, style) {
   if (!checkedStyle.ok) throw new Error(checkedStyle.errors.join(' '));
   if (useSupabase()) {
     const ownerId = await requireOwnerId();
+    await assertStyleAllowed(checkedStyle.style);
     const { data, error } = await db()
       .from('verify_links')
-      .update({ style: checkedStyle.style })
+      .update({ style: isDefaultStyle(checkedStyle.style) ? {} : checkedStyle.style })
       .eq('id', id)
       .eq('owner_id', ownerId)
       .select()

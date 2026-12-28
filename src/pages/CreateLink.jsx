@@ -3,7 +3,7 @@ import { createLink, deleteLink, linkStatus, listLinks, setLinkDisabled } from '
 import { DEFAULT_STYLE, EMAIL_ACCESS_TEXT, EMAIL_ACCESS_TITLE, validateStyle } from '../link-style.js';
 import { verifyLinkUrl } from '../config.js';
 import { CopyButton, ErrorBox, fmtDate, StatusPill } from '../components/ui.jsx';
-import { CustomizeLinkModal, StyleEditor } from '../components/StyleEditor.jsx';
+import { CustomizeLinkModal, StyleEditor, StylePreview } from '../components/StyleEditor.jsx';
 
 /* Create Link page, including the Custom Link Style editor. */
 
@@ -15,7 +15,8 @@ const EXPIRY_OPTIONS = [
   { label: 'Never expires', hours: 0 },
 ];
 
-export function CreateLink() {
+export function CreateLink({ subscription = null }) {
+  const premium = Boolean(subscription?.isPremium);
   const [links, setLinks] = useState([]);
   const [serverName, setServerName] = useState('');
   const [expiry, setExpiry] = useState(168);
@@ -57,7 +58,7 @@ export function CreateLink() {
       expires_in_hours: expiry,
       max_uses: maxUses === '' ? 0 : Number(maxUses),
       request_email: requestEmail,
-      style: checkedStyle.style,
+      style: premium ? checkedStyle.style : { ...DEFAULT_STYLE },
     });
     if (!result.ok) {
       setError(result.error);
@@ -128,17 +129,40 @@ export function CreateLink() {
             </button>
           </label>
           <div className="style-section">
-            <h2>Custom Link Style</h2>
+            <h2>Custom Link Style {premium ? '' : <span className="pill">Premium</span>}</h2>
             <p className="muted">
               Customize how this link’s verification page looks. The visitor
               warning and consent card stay fixed and cannot be hidden.
             </p>
-            <StyleEditor
-              style={style}
-              onChange={setStyle}
-              serverName={serverName}
-              requestEmail={requestEmail}
-            />
+            {!subscription ? (
+              <p className="muted">Loading your plan…</p>
+            ) : premium ? (
+              <StyleEditor
+                style={style}
+                onChange={setStyle}
+                serverName={serverName}
+                requestEmail={requestEmail}
+              />
+            ) : (
+              <div className="locked-style">
+                <div className="locked-style-preview" aria-hidden="true">
+                  <StylePreview
+                    style={{ ...DEFAULT_STYLE }}
+                    serverName={serverName}
+                    requestEmail={requestEmail}
+                  />
+                </div>
+                <div className="locked-style-prompt">
+                  <h3>Custom Link Style is Premium</h3>
+                  <p className="muted">
+                    Your link will use the default style on the Free plan.
+                    Upgrade to Premium to customize the full page, main
+                    card, buttons, and textboxes.
+                  </p>
+                  <a className="btn btn-primary" href="#/subscription">View Premium</a>
+                </div>
+              </div>
+            )}
           </div>
           {error && <p className="alert alert-error">{error}</p>}
           <div>
@@ -182,13 +206,19 @@ export function CreateLink() {
                     <td className="muted">{fmtDate(link.expires_at)}</td>
                     <td><CopyButton text={verifyLinkUrl(link.token)} /></td>
                     <td className="row-actions">
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-sm"
-                        onClick={() => setCustomizing(link)}
-                      >
-                        Customize
-                      </button>
+                      {premium ? (
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          onClick={() => setCustomizing(link)}
+                        >
+                          Customize
+                        </button>
+                      ) : (
+                        <a className="btn btn-ghost btn-sm" href="#/subscription">
+                          Customize (Premium)
+                        </a>
+                      )}
                       <button
                         type="button"
                         className="btn btn-ghost btn-sm"

@@ -6,7 +6,8 @@ import { CustomizeLinkModal } from '../components/StyleEditor.jsx';
 
 /* Owner dashboard: stats + link list with Customize. */
 
-export function Dashboard() {
+export function Dashboard({ subscription = null }) {
+  const premium = Boolean(subscription?.isPremium);
   const [s, setS] = useState(null);
   const [links, setLinks] = useState([]);
   const [customizing, setCustomizing] = useState(null);
@@ -84,9 +85,15 @@ export function Dashboard() {
                     <td>{link.request_email ? 'Requested' : 'Not requested'}</td>
                     <td><CopyButton text={verifyLinkUrl(link.token)} /></td>
                     <td className="row-actions">
-                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => setCustomizing(link)}>
-                        Customize
-                      </button>
+                      {premium ? (
+                        <button type="button" className="btn btn-ghost btn-sm" onClick={() => setCustomizing(link)}>
+                          Customize
+                        </button>
+                      ) : (
+                        <a className="btn btn-ghost btn-sm" href="#/subscription">
+                          Customize (Premium)
+                        </a>
+                      )}
                     </td>
                   </tr>
                 ))}

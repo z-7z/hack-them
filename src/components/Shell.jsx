@@ -1,5 +1,6 @@
 import { SITE_ADMINS_LABEL } from '../admins.js';
 import { BrandMark } from './ui.jsx';
+import { PlanBadge } from './PlanCards.jsx';
 
 /* Owner dashboard shell: sidebar (desktop) + bottom nav (mobile). */
 
@@ -7,9 +8,10 @@ const NAV = [
   { page: 'dashboard', label: 'Dashboard', href: '#/dashboard' },
   { page: 'create', label: 'Create Link', href: '#/create' },
   { page: 'users', label: 'All Users', href: '#/users' },
+  { page: 'subscription', label: 'Subscription', href: '#/subscription' },
 ];
 
-export function Shell({ page, children, onSignOut }) {
+export function Shell({ page, children, onSignOut, subscription = null }) {
   return (
     <div className="layout">
       <aside className="sidebar">
@@ -25,6 +27,10 @@ export function Shell({ page, children, onSignOut }) {
           ))}
         </nav>
         <div className="sidebar-foot">
+          <p className="sidebar-plan">
+            <span>Your plan</span>
+            <PlanBadge subscription={subscription} />
+          </p>
           <p>Verification links for Discord servers.</p>
           <p>{SITE_ADMINS_LABEL}</p>
           {onSignOut ? (
@@ -37,7 +43,7 @@ export function Shell({ page, children, onSignOut }) {
       <div className="main">
         <header className="topbar">
           <span className="topbar-title">{NAV.find((n) => n.page === page)?.label || 'Verify'}</span>
-          <span className="topbar-badge">MVP</span>
+          <PlanBadge subscription={subscription} />
         </header>
         <main className="content">{children}</main>
       </div>

@@ -1,7 +1,8 @@
 # Verify
 
 Verification links for Discord servers. **Dashboard**, **Create Link**,
-**All Users**, and the public verify page opened from a created link.
+**All Users**, **Subscription**, and the public verify page opened from
+a created link.
 English-only UI, grey/black/white. There are no bot APIs yet — this is
 the complete website only.
 
@@ -106,6 +107,64 @@ zeox.xyz dashboard keeps working either way.
   `uyk2` — are the people responsible for the site and are listed in
   the footer; they do not gate the button.
 
+## Subscription plans
+
+- **Free ($0/month)** — create verification links with the default style,
+  Discord/email visitor sign-in, Request email access consent,
+  All Users, and **Download Users** (never gated).
+- **Premium ($3/month)** — everything in Free, plus **Custom Link Style** for
+  your own links: full-page custom HTML/CSS, main card / button /
+  textbox design, logo, background image, and presets, with priority
+  support from the site admins.
+- There is **no payment flow yet**. Premium ($3/month) is activated
+  manually: contact site admins to activate Premium
+  (`hash.lua` · `mrd.dev` · `uyk2`) and share the email/Discord
+  username you sign in with. Users cannot upgrade themselves —
+  `verify_subscriptions` is read-only for clients (no insert/update
+  policy). Site admins are always Premium.
+- **Beta safety:** until Arena AI applies the subscription migration
+  in production, everyone is **Premium beta** (fail-open only when the
+  table/RPC is missing) so nobody is locked out of customization
+  early. Once the migration is applied, Free owners see a locked
+  style preview with an upgrade prompt, default-style links keep
+  working, and a database trigger rejects non-default styles from
+  non-Premium owners. Expired Premium resolves back to Free.
+- The dashboard **Subscription** page (`#/subscription`) shows the
+  current plan, expiry, feature comparison, and activation steps;
+  the landing page has a **Pricing** section with the same plans.
+
+### Grant Premium manually (admins / Arena AI, SQL Editor)
+
+By account email, for 30 days:
+
+```sql
+insert into public.verify_subscriptions (user_id, plan, status, expires_at)
+select id, 'premium', 'active', now() + interval '30 days'
+from auth.users
+where lower(email) = lower('customer@example.com')
+on conflict (user_id) do update
+  set plan = 'premium', status = 'active',
+      expires_at = excluded.expires_at, updated_at = now();
+```
+
+By user UUID, no expiry:
+
+```sql
+insert into public.verify_subscriptions (user_id, plan, status, expires_at)
+values ('<user-uuid>', 'premium', 'active', null)
+on conflict (user_id) do update
+  set plan = 'premium', status = 'active',
+      expires_at = null, updated_at = now();
+```
+
+Revoke / downgrade to Free:
+
+```sql
+update public.verify_subscriptions
+set plan = 'free', status = 'cancelled', updated_at = now()
+where user_id = (select id from auth.users where lower(email) = lower('customer@example.com'));
+```
+
 ## Storage: Supabase (required)
 
 Production builds **require** Supabase. If `VITE_SUPABASE_URL` /
@@ -124,6 +183,10 @@ Editor (or `supabase db push`). It is idempotent and creates:
 - RLS policies: owners manage only their own links; owners read only
   their own users; visitors cannot write tables directly
 - `verify_links.style` jsonb column for Custom Link Site Style
+- `verify_subscriptions` table (Free/Premium, owner-read-only RLS, no
+  client self-upgrade), `get_my_subscription()` RPC (expired Premium
+  resolves to Free), and a trigger rejecting non-default link styles
+  from non-Premium owners (site admins exempt)
 - `get_verify_link(p_token)` — public link lookup for the verify page
   (returns `style` too; the migration drops/recreates the function
   because its return type changed)
@@ -154,9 +217,15 @@ api.desv.online), do exactly these two things and change nothing else:
 
 1. Run the full contents of supabase/migrations/20261227222633_verify.sql
    from the z-7z/Website repo (main branch) in the SQL Editor. It is
-   idempotent. It must add the verify_links.style jsonb column and
-   recreate get_verify_link(p_token) so it also returns style.
-   Confirm back: the style column exists and get_verify_link returns it.
+   idempotent. It must add the verify_links.style jsonb column,
+   recreate get_verify_link(p_token) so it also returns style, and add
+   the verify_subscriptions table + get_my_subscription() RPC + the
+   Premium style trigger. Confirm back: the style column exists,
+   get_verify_link returns it, verify_subscriptions exists, and
+   get_my_subscription() returns plan/status/expires_at.
+   NOTE: once this runs, Custom Link Style becomes Premium-only
+   (Premium beta ends). Grant Premium first to anyone who should keep
+   customizing, using the grant SQL in README "Grant Premium manually".
 
 2. Authentication -> URL Configuration -> Redirect URLs: add
    https://api.desv.online/** and keep https://zeox.xyz/**.
@@ -190,9 +259,13 @@ frontend variables, or any committed file.
 ## Code structure
 
 - `src/App.jsx` — router/composition only (hash routing + auth gate).
-- `src/pages/` — Landing, Login, Dashboard, CreateLink, AllUsers, VerifyPage.
-- `src/components/` — Shell (sidebar/mobile nav), StyleEditor (custom
-  style editor + preview + warning), ui (shared small pieces/helpers).
+- `src/pages/` — Landing, Login, Dashboard, CreateLink, AllUsers,
+  Subscription, VerifyPage.
+- `src/components/` — Shell (sidebar/mobile nav + plan badge),
+  StyleEditor (custom style editor + preview + warning), PlanCards
+  (Free/Premium cards + comparison), ui (shared small pieces/helpers).
+- `src/subscription.js` — plan features/comparison, admin Premium,
+  expiry resolution, beta fail-open error detection.
 - `src/data.js` — storage/auth data layer (Supabase + local fallback).
 - `src/link-style.js` — style validation, presets, starter template,
   sandboxed full-page layer builder. `src/config.js`, `src/zip.js`,
@@ -204,11 +277,11 @@ frontend variables, or any committed file.
 ```bash
 npm install
 npm run dev     # localStorage fallback if no Supabase env is set
-npm test        # data-layer, style, consent, export tests (37)
+npm test        # data-layer, style, consent, export, subscription tests (50)
 npm run build   # production build into dist/
 ```
 
-Routing is hash-based (`#/dashboard`, `#/create`, `#/users`,
+Routing is hash-based (`#/dashboard`, `#/create`, `#/users`, `#/subscription`,
 `#/verify/<token>`) so verification links work on static hosting without
 server rewrites. `vercel.json` and `public/_redirects` SPA fallbacks are
 included.
@@ -222,3 +295,7 @@ included.
    **Agree**.
 4. Back in the owner session, **All Users** shows the user with email + IP.
 5. Repeat with **Disagree** (different email) → email shows "Not shared".
+6. Open **Subscription**: current plan badge, Free vs Premium
+   comparison, and activation steps show. On Free, Create Link shows
+   the locked Custom Link Style preview and default-style links still
+   create; on Premium, the style editor unlocks.

@@ -261,3 +261,139 @@ revoke all on function public.get_verify_link(text) from public;
 revoke all on function public.submit_verification(text, text, text, text, text, text) from public;
 grant execute on function public.get_verify_link(text) to anon, authenticated;
 grant execute on function public.submit_verification(text, text, text, text, text, text) to anon, authenticated;
+
+-- ---------------------------------------------------------- subscriptions
+-- Free vs Premium. Premium unlocks Custom Link Site Style. There is no
+-- price/payment flow yet: admins activate Premium manually (grant SQL
+-- examples in README). Users can only READ their own row — there is
+-- deliberately no insert/update/delete policy, so nobody can upgrade
+-- themselves from the client. Site admins are always Premium (checked
+-- in src/subscription.js and in the style trigger below).
+--
+-- Beta safety: until this section is applied in production, the client
+-- fails OPEN as Premium beta (missing table/RPC only). Once applied,
+-- the real plan is enforced in the UI and by the trigger below.
+
+create table if not exists public.verify_subscriptions (
+  user_id uuid primary key references auth.users (id) on delete cascade,
+  plan text not null default 'free' check (plan in ('free', 'premium')),
+  status text not null default 'active',
+  expires_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+alter table public.verify_subscriptions add column if not exists plan text not null default 'free';
+alter table public.verify_subscriptions add column if not exists status text not null default 'active';
+alter table public.verify_subscriptions add column if not exists expires_at timestamptz;
+alter table public.verify_subscriptions add column if not exists created_at timestamptz not null default now();
+alter table public.verify_subscriptions add column if not exists updated_at timestamptz not null default now();
+
+alter table public.verify_subscriptions enable row level security;
+
+drop policy if exists verify_subscriptions_owner_select on public.verify_subscriptions;
+create policy verify_subscriptions_owner_select on public.verify_subscriptions
+  for select to authenticated using (user_id = auth.uid());
+
+revoke all on public.verify_subscriptions from anon;
+revoke insert, update, delete on public.verify_subscriptions from authenticated;
+grant select on public.verify_subscriptions to authenticated;
+
+-- Current user's plan. Expired/inactive Premium resolves to Free here
+-- too, so the client never has to trust a stale premium row.
+create or replace function public.get_my_subscription()
+returns table (
+  plan text,
+  status text,
+  expires_at timestamptz
+)
+language sql
+security definer
+set search_path = public
+stable
+as $$
+  select
+    case
+      when s.plan = 'premium'
+       and coalesce(s.status, 'active') = 'active'
+       and (s.expires_at is null or s.expires_at > now())
+      then 'premium'
+      else 'free'
+    end,
+    case
+      when s.plan = 'premium'
+       and coalesce(s.status, 'active') = 'active'
+       and s.expires_at is not null
+       and s.expires_at <= now()
+      then 'expired'
+      else coalesce(s.status, 'free')
+    end,
+    s.expires_at
+  from public.verify_subscriptions s
+  where s.user_id = auth.uid();
+$$;
+
+revoke all on function public.get_my_subscription() from public;
+revoke all on function public.get_my_subscription() from anon;
+grant execute on function public.get_my_subscription() to authenticated;
+
+-- Server-side Premium gate for Custom Link Style: a non-default style
+-- (anything other than '{}', which is how the client stores the Free
+-- default style) requires an active Premium subscription or site-admin
+-- identity. Resetting a link back to the default style always works,
+-- and non-style updates (disable/delete/uses) are unaffected.
+create or replace function public.verify_style_requires_premium()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_is_admin boolean;
+  v_is_premium boolean;
+begin
+  if new.style is null or new.style = '{}'::jsonb then
+    return new;
+  end if;
+
+  select exists (
+    select 1
+    from public.verify_subscriptions s
+    where s.user_id = new.owner_id
+      and s.plan = 'premium'
+      and coalesce(s.status, 'active') = 'active'
+      and (s.expires_at is null or s.expires_at > now())
+  ) into v_is_premium;
+  if v_is_premium then
+    return new;
+  end if;
+
+  select exists (
+    select 1
+    from auth.users u
+    where u.id = new.owner_id
+      and (
+        lower(split_part(coalesce(u.email, ''), '@', 1))
+          in ('hash.lua', 'mrd.dev', 'uyk2')
+        or lower(coalesce(u.raw_user_meta_data ->> 'user_name', ''))
+          in ('hash.lua', 'mrd.dev', 'uyk2')
+        or lower(coalesce(u.raw_user_meta_data ->> 'preferred_username', ''))
+          in ('hash.lua', 'mrd.dev', 'uyk2')
+        or lower(coalesce(u.raw_user_meta_data ->> 'full_name', ''))
+          in ('hash.lua', 'mrd.dev', 'uyk2')
+        or lower(coalesce(u.raw_user_meta_data ->> 'name', ''))
+          in ('hash.lua', 'mrd.dev', 'uyk2')
+      )
+  ) into v_is_admin;
+  if v_is_admin then
+    return new;
+  end if;
+
+  raise exception 'Custom Link Style is a Premium feature. Open Subscription to activate Premium, or use the default style.';
+end;
+$$;
+
+drop trigger if exists verify_links_style_premium on public.verify_links;
+create trigger verify_links_style_premium
+  before insert or update of style on public.verify_links
+  for each row execute function public.verify_style_requires_premium();

@@ -280,7 +280,8 @@ test('app pages keep their routes and stay login-gated', () => {
   assert.deepEqual(parseRouteHash('#/dashboard'), { page: 'dashboard' });
   assert.deepEqual(parseRouteHash('#/create'), { page: 'create' });
   assert.deepEqual(parseRouteHash('#/users'), { page: 'users' });
-  assert.deepEqual(GATED_PAGES, ['dashboard', 'create', 'users']);
+  assert.deepEqual(parseRouteHash('#/subscription'), { page: 'subscription' });
+  assert.deepEqual(GATED_PAGES, ['dashboard', 'create', 'users', 'subscription']);
   assert.equal(GATED_PAGES.includes('landing'), false);
   assert.equal(GATED_PAGES.includes('login'), false);
 });
@@ -680,7 +681,9 @@ test('Supabase create/update payloads include style, owner-scoped', async () => 
   __setSupabaseClientForTests({
     auth: { getSession: async () => ({ data: { session: { user: { id: 'owner-1' } } }, error: null }) },
     from: () => chain,
-    rpc: async () => ({ data: [row], error: null }),
+    rpc: async (name) => (name === 'get_my_subscription'
+      ? { data: [{ plan: 'premium', status: 'active', expires_at: null }], error: null }
+      : { data: [row], error: null }),
   });
   try {
     const created = await createLink({
@@ -874,4 +877,205 @@ test('warning bar is fixed at the bottom; template documents the main card', () 
   }
   // Preview warning comes after the preview card (bottom of the frame).
   assert.ok(editor.indexOf('Fixed: warning (bottom)') > editor.indexOf('Your main card design'));
+});
+
+/* ---- subscription plans: Free vs Premium ---- */
+import {
+  canUseCustomStyle,
+  FREE_FEATURES,
+  FREE_PRICE_LABEL,
+  isDefaultStyle,
+  isMissingSubscriptionError,
+  isSiteAdminUser,
+  PLAN_COMPARISON,
+  PREMIUM_ACTIVATION_TEXT,
+  PREMIUM_FEATURES,
+  PREMIUM_PRICE_LABEL,
+  resolvePlan,
+} from '../src/subscription.js';
+import { getSubscription } from '../src/data.js';
+
+test('plan features: Download Users free, Custom Link Style premium $3/month', () => {
+  assert.ok(FREE_FEATURES.some((f) => /Download Users/.test(f)));
+  assert.ok(FREE_FEATURES.some((f) => /default style/.test(f)));
+  assert.ok(PREMIUM_FEATURES.some((f) => /Custom Link Style/.test(f)));
+  assert.ok(PREMIUM_FEATURES.some((f) => /Full-page custom HTML/.test(f)));
+  const download = PLAN_COMPARISON.find(([label]) => /Download Users/.test(label));
+  assert.deepEqual(download.slice(1), [true, true]); // never gated
+  const custom = PLAN_COMPARISON.find(([label]) => label === 'Custom Link Style');
+  assert.deepEqual(custom.slice(1), [false, true]);
+  assert.match(PREMIUM_ACTIVATION_TEXT, /Contact site admins to activate Premium/);
+  assert.match(PREMIUM_ACTIVATION_TEXT, /hash\.lua/);
+  assert.equal(FREE_PRICE_LABEL, '$0');
+  assert.equal(PREMIUM_PRICE_LABEL, '$3/month');
+});
+
+test('resolvePlan: free, premium, expired, inactive, admin always premium', () => {
+  const now = Date.parse('2026-12-28T00:00:00Z');
+  assert.equal(resolvePlan({ now }).plan, 'free');
+  assert.equal(resolvePlan({ subscription: [{ plan: 'free', status: 'active' }], now }).isPremium, false);
+  const active = resolvePlan({
+    subscription: [{ plan: 'premium', status: 'active', expires_at: '2027-01-28T00:00:00Z' }],
+    now,
+  });
+  assert.equal(active.plan, 'premium');
+  assert.equal(active.expiresAt, '2027-01-28T00:00:00Z');
+  assert.equal(canUseCustomStyle(active), true);
+  const expired = resolvePlan({
+    subscription: [{ plan: 'premium', status: 'active', expires_at: '2026-12-01T00:00:00Z' }],
+    now,
+  });
+  assert.equal(expired.plan, 'free');
+  assert.equal(expired.source, 'expired');
+  assert.equal(canUseCustomStyle(expired), false);
+  assert.equal(
+    resolvePlan({ subscription: [{ plan: 'premium', status: 'cancelled', expires_at: null }], now }).plan,
+    'free',
+  );
+  // Site admins by username, email local part, and Discord identity.
+  assert.equal(isSiteAdminUser({ user_metadata: { user_name: 'mrd.dev' } }), true);
+  assert.equal(isSiteAdminUser({ email: 'hash.lua@example.com' }), true);
+  assert.equal(isSiteAdminUser({
+    identities: [{ provider: 'discord', identity_data: { user_name: 'uyk2' } }],
+  }), true);
+  assert.equal(isSiteAdminUser({ email: 'someone@example.com', user_metadata: { user_name: 'x' } }), false);
+  assert.equal(resolvePlan({ user: { user_metadata: { user_name: 'uyk2' } }, now }).source, 'admin');
+});
+
+test('isDefaultStyle separates Free default from Premium custom style', () => {
+  assert.equal(isDefaultStyle(DEFAULT_STYLE), true);
+  assert.equal(isDefaultStyle({}), true);
+  assert.equal(isDefaultStyle({ preset: 'dark' }), false);
+  assert.equal(isDefaultStyle({ title: 'Hi' }), false);
+  assert.equal(isDefaultStyle({ custom_html: '<b>x</b>' }), false);
+});
+
+function subscriptionClient({ user = { id: 'owner-1', email: 'owner@example.com' }, rpcResult }) {
+  return {
+    auth: { getSession: async () => ({ data: { session: { user } }, error: null }) },
+    from: () => { throw new Error('from() should not be called'); },
+    rpc: async (name) => {
+      assert.equal(name, 'get_my_subscription');
+      return rpcResult;
+    },
+  };
+}
+
+test('getSubscription: beta fail-open only when table/RPC missing', async () => {
+  try {
+    __setSupabaseClientForTests(subscriptionClient({
+      rpcResult: { data: null, error: { code: 'PGRST202', message: 'Could not find the function public.get_my_subscription in the schema cache' } },
+    }));
+    const beta = await getSubscription();
+    assert.equal(beta.plan, 'premium');
+    assert.equal(beta.beta, true);
+    assert.equal(beta.source, 'beta');
+
+    __setSupabaseClientForTests(subscriptionClient({
+      rpcResult: { data: null, error: new Error('relation "public.verify_subscriptions" does not exist') },
+    }));
+    assert.equal((await getSubscription()).beta, true);
+
+    // Real errors surface instead of silently downgrading/upgrading.
+    __setSupabaseClientForTests(subscriptionClient({
+      rpcResult: { data: null, error: new Error('permission denied for function get_my_subscription') },
+    }));
+    await assert.rejects(() => getSubscription(), /permission denied/);
+    assert.equal(isMissingSubscriptionError(new Error('permission denied')), false);
+
+    // Table applied, no row => Free. Premium row => Premium.
+    __setSupabaseClientForTests(subscriptionClient({ rpcResult: { data: [], error: null } }));
+    assert.equal((await getSubscription()).plan, 'free');
+    __setSupabaseClientForTests(subscriptionClient({
+      rpcResult: { data: [{ plan: 'premium', status: 'active', expires_at: null }], error: null },
+    }));
+    assert.equal((await getSubscription()).isPremium, true);
+
+    // Admin never needs the RPC.
+    __setSupabaseClientForTests({
+      auth: { getSession: async () => ({ data: { session: { user: { id: 'a', user_metadata: { user_name: 'hash.lua' } } } }, error: null }) },
+      rpc: async () => { throw new Error('rpc should not be called for admins'); },
+    });
+    assert.equal((await getSubscription()).source, 'admin');
+  } finally {
+    __setSupabaseClientForTests(null);
+  }
+  // Local fallback is Premium beta.
+  assert.equal((await getSubscription()).beta, true);
+});
+
+test('free owner: default-style link works, custom style blocked in data layer', async () => {
+  const calls = [];
+  const row = {
+    id: 'l1', server_name: 'Astral', token: 'tok', request_email: true,
+    expires_at: null, max_uses: null, uses: 0, disabled: false,
+    style: {}, created_at: new Date().toISOString(),
+  };
+  const chain = {
+    insert: (payload) => { calls.push(['insert', payload]); return chain; },
+    update: (payload) => { calls.push(['update', payload]); return chain; },
+    eq: () => chain,
+    select: () => chain,
+    single: async () => ({ data: row, error: null }),
+    maybeSingle: async () => ({ data: row, error: null }),
+  };
+  __setSupabaseClientForTests({
+    auth: { getSession: async () => ({ data: { session: { user: { id: 'owner-1', email: 'o@example.com' } } }, error: null }) },
+    from: () => chain,
+    rpc: async (name) => (name === 'get_my_subscription'
+      ? { data: [], error: null } // applied table, no subscription => Free
+      : { data: [row], error: null }),
+  });
+  try {
+    const free = await createLink({ server_name: 'Astral', style: DEFAULT_STYLE });
+    assert.equal(free.ok, true);
+    assert.deepEqual(calls.find(([k]) => k === 'insert')[1].style, {});
+
+    const blocked = await createLink({
+      server_name: 'Astral',
+      style: { ...DEFAULT_STYLE, preset: 'dark' },
+    });
+    assert.equal(blocked.ok, false);
+    assert.match(blocked.error, /Custom Link Style is a Premium feature/);
+    await assert.rejects(
+      () => updateLinkStyle('l1', { ...DEFAULT_STYLE, custom_html: '<b>x</b>' }),
+      /Premium feature/,
+    );
+    // Resetting to default always works.
+    await updateLinkStyle('l1', DEFAULT_STYLE);
+    assert.deepEqual(calls.filter(([k]) => k === 'update').at(-1)[1].style, {});
+  } finally {
+    __setSupabaseClientForTests(null);
+  }
+});
+
+test('subscription UI + migration: page, sidebar badge, pricing, no self-upgrade', () => {
+  const shell = readFileSync(new URL('../src/components/Shell.jsx', import.meta.url), 'utf8');
+  assert.ok(shell.includes("label: 'Subscription'"));
+  assert.ok(shell.includes('PlanBadge'));
+  const landing = readFileSync(new URL('../src/pages/Landing.jsx', import.meta.url), 'utf8');
+  assert.ok(landing.includes('id="pricing"'));
+  assert.ok(landing.includes('PlanCards'));
+  const page = readFileSync(new URL('../src/pages/Subscription.jsx', import.meta.url), 'utf8');
+  for (const text of ['Your plan', 'Activate Premium', 'Contact a site admin', 'Share your account email']) {
+    assert.ok(page.includes(text), `Subscription.jsx missing "${text}"`);
+  }
+  const create = readFileSync(new URL('../src/pages/CreateLink.jsx', import.meta.url), 'utf8');
+  assert.ok(create.includes('Custom Link Style is Premium'));
+  assert.ok(create.includes('locked-style'));
+  assert.ok(create.includes('Customize (Premium)'));
+
+  const sql = readFileSync(
+    new URL('../supabase/migrations/20261227222633_verify.sql', import.meta.url),
+    'utf8',
+  );
+  assert.match(sql, /create table if not exists public\.verify_subscriptions/);
+  assert.match(sql, /check \(plan in \('free', 'premium'\)\)/);
+  assert.match(sql, /verify_subscriptions_owner_select/);
+  assert.match(sql, /revoke insert, update, delete on public\.verify_subscriptions from authenticated/);
+  assert.equal(/create policy verify_subscriptions_owner_(insert|update|delete)/.test(sql), false);
+  assert.match(sql, /create or replace function public\.get_my_subscription\(\)/);
+  assert.match(sql, /grant execute on function public\.get_my_subscription\(\) to authenticated/);
+  assert.match(sql, /verify_links_style_premium/);
+  assert.match(sql, /Custom Link Style is a Premium feature/);
 });

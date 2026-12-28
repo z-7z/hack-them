@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { signOutOwner, subscribeOwnerAuth } from './data.js';
+import { getSubscription, signOutOwner, subscribeOwnerAuth } from './data.js';
 import {
   isSupabaseConfigured,
   needsSupabaseConfig,
@@ -15,6 +15,7 @@ import { CreateLink } from './pages/CreateLink.jsx';
 import { AllUsers } from './pages/AllUsers.jsx';
 import { VerifyPage } from './pages/VerifyPage.jsx';
 import { OwnerLogin } from './pages/Login.jsx';
+import { Subscription } from './pages/Subscription.jsx';
 
 /* App composition only: hash routing + auth gate + page selection.
    Pages live in src/pages/, shared pieces in src/components/. */
@@ -55,6 +56,7 @@ export default function App() {
   const route = useRoute();
   const [ownerUser, setOwnerUser] = useState(undefined);
   const [authError, setAuthError] = useState('');
+  const [subscription, setSubscription] = useState(null);
   // Read (and strip) any Supabase/Discord callback error from the URL
   // once, so a failed Discord login shows its real reason.
   const [callbackError] = useState(() => consumeAuthCallbackError());
@@ -78,6 +80,18 @@ export default function App() {
   useEffect(() => {
     if (route.page === 'login' && ownerUser) window.location.hash = '#/dashboard';
   }, [route.page, ownerUser]);
+
+  // Current plan for the sidebar badge + Custom Link Style gating.
+  // Beta fail-open lives in getSubscription; real errors surface there
+  // and on the Subscription page, not as a silent Free downgrade here.
+  useEffect(() => {
+    if (isSupabaseConfigured && !ownerUser) { setSubscription(null); return undefined; }
+    let mounted = true;
+    getSubscription()
+      .then((value) => { if (mounted) setSubscription(value); })
+      .catch(() => { if (mounted) setSubscription(null); });
+    return () => { mounted = false; };
+  }, [ownerUser]);
 
   // Production without Supabase env: clear error, never a fake local site.
   if (needsSupabaseConfig) return <ConfigErrorScreen />;
@@ -127,6 +141,7 @@ export default function App() {
   return (
     <Shell
       page={page}
+      subscription={subscription}
       onSignOut={isSupabaseConfigured ? async () => {
         sessionStorage.removeItem(VISITOR_TOKEN_KEY);
         sessionStorage.removeItem(PENDING_TOKEN_KEY);
@@ -136,9 +151,10 @@ export default function App() {
         } catch (e) { window.alert(e?.message || 'Sign out failed.'); }
       } : undefined}
     >
-      {page === 'dashboard' && <Dashboard />}
-      {page === 'create' && <CreateLink />}
+      {page === 'dashboard' && <Dashboard subscription={subscription} />}
+      {page === 'create' && <CreateLink subscription={subscription} />}
       {page === 'users' && <AllUsers />}
+      {page === 'subscription' && <Subscription subscription={subscription} />}
     </Shell>
   );
 }
