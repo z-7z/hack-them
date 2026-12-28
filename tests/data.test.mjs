@@ -452,14 +452,21 @@ import {
   buildCustomHtmlSrcDoc,
   CUSTOM_HTML_CSP,
   CUSTOM_HTML_SANDBOX,
+  CUSTOMIZABLE_PARTS,
   DEFAULT_STYLE,
   EMAIL_ACCESS_TEXT,
   EMAIL_ACCESS_TITLE,
+  escapeHtml,
+  fillTemplatePlaceholders,
+  FIXED_PARTS,
+  insertStarterTemplate,
   isValidHttpsUrl,
   MAX_CUSTOM_HTML_BYTES,
   normalizeHexColor,
   normalizeStyle,
+  STARTER_TEMPLATE,
   styleCssVars,
+  TEMPLATE_PLACEHOLDERS,
   validateStyle,
   VISITOR_WARNING,
 } from '../src/link-style.js';
@@ -528,6 +535,68 @@ test('fixed warning + email-access consent constants', () => {
     EMAIL_ACCESS_TEXT,
     'Visitors are asked for permission before their email is shared with you.',
   );
+});
+
+test('starter template: sectioned, commented, placeholders, no scripts, within cap', () => {
+  for (const section of ['HEADER / LOGO AREA', 'TITLE', 'DESCRIPTION', 'YOUR CUSTOM CONTENT', 'NOT YOURS TO EDIT']) {
+    assert.ok(STARTER_TEMPLATE.includes(section), `template missing section ${section}`);
+  }
+  for (const placeholder of TEMPLATE_PLACEHOLDERS) {
+    assert.ok(STARTER_TEMPLATE.includes(placeholder), `template missing ${placeholder}`);
+  }
+  assert.equal(/<script/i.test(STARTER_TEMPLATE), false);
+  assert.equal(validateStyle({ custom_html: STARTER_TEMPLATE }).ok, true);
+  // Insert is non-destructive: existing code is kept above the template.
+  assert.equal(insertStarterTemplate(''), STARTER_TEMPLATE);
+  assert.equal(insertStarterTemplate('   '), STARTER_TEMPLATE);
+  const merged = insertStarterTemplate('<div>mine</div>');
+  assert.ok(merged.startsWith('<div>mine</div>'));
+  assert.ok(merged.includes('your code above is untouched'));
+  assert.ok(merged.includes(STARTER_TEMPLATE));
+});
+
+test('placeholders are replaced with HTML-escaped values only', () => {
+  const filled = fillTemplatePlaceholders(
+    '<h1>{{title}}</h1><p>{{server_name}} — {{description}} {{unknown}}</p>',
+    { server_name: '<script>alert(1)</script>', title: 'A & "B"', description: "it's <b>here</b>" },
+  );
+  assert.ok(filled.includes('<h1>A &amp; &quot;B&quot;</h1>'));
+  assert.ok(filled.includes('&lt;script&gt;alert(1)&lt;/script&gt;'));
+  assert.ok(filled.includes('it&#39;s &lt;b&gt;here&lt;/b&gt;'));
+  assert.ok(filled.includes('{{unknown}}')); // unknown placeholders left as written
+  assert.equal(escapeHtml('<a href="x">'), '&lt;a href=&quot;x&quot;&gt;');
+  // The srcDoc builder fills placeholders and keeps sandbox/CSP intact.
+  const doc = buildCustomHtmlSrcDoc(STARTER_TEMPLATE, {
+    server_name: 'Astral <b>', title: 'Verify now', description: 'Join us',
+  });
+  assert.ok(doc.includes('Astral &lt;b&gt;'));
+  assert.ok(doc.includes('Verify now'));
+  assert.equal(doc.includes('{{server_name}}'), false);
+  assert.ok(doc.includes(CUSTOM_HTML_CSP));
+  assert.equal(CUSTOM_HTML_SANDBOX, '');
+});
+
+test('guide lists customizable vs fixed parts; editor shows guide, template button, preview labels', () => {
+  assert.ok(CUSTOMIZABLE_PARTS.some((p) => /Logo/.test(p)));
+  assert.ok(CUSTOMIZABLE_PARTS.some((p) => /Custom HTML\/CSS block/.test(p)));
+  assert.ok(FIXED_PARTS.some((p) => /Unknown-server warning/.test(p)));
+  assert.ok(FIXED_PARTS.some((p) => /Request email access/.test(p)));
+  assert.ok(FIXED_PARTS.some((p) => /sign-in/.test(p)));
+  const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8');
+  for (const text of [
+    'What you can customize',
+    'Fixed by Verify',
+    'Insert starter template',
+    'Your custom block',
+    'Fixed: warning',
+    'Fixed: sign-in & consent',
+  ]) {
+    assert.ok(app.includes(text), `App.jsx missing "${text}"`);
+  }
+  // Preview labels are editor-only: the visitor page renders the warning
+  // and frame directly, without PreviewPart.
+  const visitor = app.slice(app.indexOf('function VerifyPage'));
+  assert.equal(visitor.includes('PreviewPart'), false);
 });
 
 test('presets apply colors and keep texts/custom HTML; CSS vars follow style', () => {

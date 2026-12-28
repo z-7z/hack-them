@@ -24,12 +24,16 @@ import {
   applyPreset,
   buildCustomHtmlSrcDoc,
   CUSTOM_HTML_SANDBOX,
+  CUSTOMIZABLE_PARTS,
   DEFAULT_STYLE,
   EMAIL_ACCESS_TEXT,
   EMAIL_ACCESS_TITLE,
+  FIXED_PARTS,
+  insertStarterTemplate,
   normalizeStyle,
   STYLE_PRESETS,
   styleCssVars,
+  TEMPLATE_PLACEHOLDERS,
   validateStyle,
   VISITOR_WARNING,
 } from './link-style.js';
@@ -493,17 +497,29 @@ function Dashboard() {
 
 /* ------------------------- custom link style ------------------------- */
 
-function CustomHtmlFrame({ html, className = 'custom-html-frame' }) {
+function CustomHtmlFrame({ html, className = 'custom-html-frame', placeholders }) {
   if (!html || !html.trim()) return null;
   return (
     <iframe
       className={className}
       title="Custom link decoration"
       sandbox={CUSTOM_HTML_SANDBOX}
-      srcDoc={buildCustomHtmlSrcDoc(html)}
+      srcDoc={buildCustomHtmlSrcDoc(html, placeholders)}
       referrerPolicy="no-referrer"
       loading="lazy"
     />
+  );
+}
+
+/* Editor-preview-only label naming each part of the page, so the owner
+   sees which parts are theirs and which Verify fixes. Never rendered
+   on the visitor page. */
+function PreviewPart({ label, fixed, children }) {
+  return (
+    <div className="preview-part">
+      <span className={fixed ? 'preview-part-label is-fixed' : 'preview-part-label'}>{label}</span>
+      {children}
+    </div>
   );
 }
 
@@ -527,8 +543,28 @@ function StylePreview({ style, serverName, requestEmail }) {
         backgroundImage: preview.background_image_url ? `url(${preview.background_image_url})` : undefined,
       }}
     >
-      <VisitorWarning />
-      <CustomHtmlFrame html={preview.custom_html} className="custom-html-frame preview-frame" />
+      <PreviewPart label="Fixed: warning" fixed>
+        <VisitorWarning />
+      </PreviewPart>
+      <PreviewPart label="Your custom block">
+        {preview.custom_html && preview.custom_html.trim() ? (
+          <CustomHtmlFrame
+            html={preview.custom_html}
+            className="custom-html-frame preview-frame"
+            placeholders={{
+              server_name: serverName || 'your server',
+              title: preview.title || `Verify for ${serverName || 'your server'}`,
+              description: preview.description || 'Register below to complete your verification.',
+            }}
+          />
+        ) : (
+          <div className="preview-custom-empty">
+            Empty for now. Insert the starter template or write HTML/CSS,
+            and it will appear here, between the warning and the card.
+          </div>
+        )}
+      </PreviewPart>
+      <PreviewPart label="Fixed: sign-in & consent" fixed>
       <div className="style-preview-card">
         {preview.logo_url ? (
           <img className="verify-logo" src={preview.logo_url} alt="" />
@@ -551,6 +587,7 @@ function StylePreview({ style, serverName, requestEmail }) {
         )}
         <span className="btn btn-primary btn-block">{preview.button_text || 'Continue'}</span>
       </div>
+      </PreviewPart>
     </div>
   );
 }
@@ -568,6 +605,24 @@ function StyleEditor({ style, onChange, serverName, requestEmail }) {
   return (
     <div className="style-editor">
       <div className="style-editor-fields">
+        <div className="style-guide">
+          <div className="style-guide-col">
+            <h4>What you can customize</h4>
+            <ul>
+              {CUSTOMIZABLE_PARTS.map((part) => <li key={part}>{part}</li>)}
+            </ul>
+          </div>
+          <div className="style-guide-col">
+            <h4>Fixed by Verify</h4>
+            <ul>
+              {FIXED_PARTS.map((part) => <li key={part}>{part}</li>)}
+            </ul>
+            <p className="muted small">
+              Fixed parts are rendered by Verify outside your custom block.
+              Custom code cannot hide, move, or change them.
+            </p>
+          </div>
+        </div>
         <div className="field">
           <span className="field-label">Preset</span>
           <div className="preset-row" role="group" aria-label="Style preset">
@@ -631,21 +686,39 @@ function StyleEditor({ style, onChange, serverName, requestEmail }) {
           <span className="field-label">Description</span>
           <input className="input" value={style.description} onChange={(e) => set('description', e.target.value)} placeholder="Register below to complete your verification." maxLength={240} />
         </label>
-        <label className="field">
+        <div className="field">
           <span className="field-label">Custom HTML/CSS <span className="muted">(decorative only, sandboxed, max 20 KB)</span></span>
+          <div className="template-row">
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => set('custom_html', insertStarterTemplate(style.custom_html))}
+            >
+              Insert starter template
+            </button>
+            <span className="muted small">
+              {style.custom_html && style.custom_html.trim()
+                ? 'Your code stays: the template is added below it.'
+                : 'A commented template showing each section you fill in.'}
+            </span>
+          </div>
           <textarea
             className="input code-input"
             value={style.custom_html}
             onChange={(e) => set('custom_html', e.target.value)}
             placeholder={'<div style="text-align:center;padding:16px">Welcome to our server</div>'}
-            rows={6}
+            rows={10}
             spellCheck={false}
+            aria-label="Custom HTML/CSS"
           />
           <span className="muted small">
+            Placeholders you can use: {TEMPLATE_PLACEHOLDERS.map((p) => (
+              <code key={p} className="placeholder-chip">{p}</code>
+            ))} — replaced with your server name, title, and description.
             Runs in a sandboxed frame with no scripts. It cannot hide the visitor
             warning or the sign-in / consent card.
           </span>
-        </label>
+        </div>
         {!checked.ok && (
           <p className="alert alert-error">{checked.errors.join(' ')}</p>
         )}
@@ -1244,7 +1317,16 @@ function VerifyPage({ token, authError = '' }) {
     >
       {/* Fixed warning: outside the custom HTML frame, always visible. */}
       <VisitorWarning />
-      {themed && <CustomHtmlFrame html={pageStyle.custom_html} />}
+      {themed && (
+        <CustomHtmlFrame
+          html={pageStyle.custom_html}
+          placeholders={{
+            server_name: link.server_name,
+            title: pageStyle.title || `Verify for ${link.server_name}`,
+            description: pageStyle.description || 'Register below to complete your verification.',
+          }}
+        />
+      )}
       <div className="verify-card">
         <a className="brand brand-center" href="#/">
           {themed && pageStyle.logo_url ? (

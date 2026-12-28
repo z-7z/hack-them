@@ -752,8 +752,60 @@ p { margin: 0; }
   border-color: #111113;
 }
 
+/* Template guidance: what the owner fills in vs fixed Verify parts. */
+.style-guide {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px 16px;
+  background: var(--surface-muted, #f6f6f7);
+}
+.style-guide h4 { margin: 0 0 8px; font-size: 13.5px; }
+.style-guide ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 5px; font-size: 13px; line-height: 1.45; }
+.style-guide p { margin: 8px 0 0; }
+.template-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+.placeholder-chip {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  background: #ececee;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 1px 5px;
+  margin-right: 4px;
+  white-space: nowrap;
+}
+/* Editor preview part labels (never on the visitor page). */
+.preview-part { width: 100%; max-width: 340px; display: flex; flex-direction: column; align-items: center; gap: 5px; }
+.preview-part-label {
+  align-self: flex-start;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  background: #111113;
+  color: #fff;
+  border-radius: 999px;
+  padding: 2px 9px;
+}
+.preview-part-label.is-fixed { background: #fff; color: #111113; border: 1px solid #111113; }
+.preview-custom-empty {
+  width: 100%;
+  border: 1.5px dashed var(--border-strong);
+  border-radius: 14px;
+  padding: 18px 14px;
+  text-align: center;
+  font-size: 13px;
+  line-height: 1.5;
+  color: inherit;
+  opacity: .8;
+  background: rgba(255, 255, 255, .35);
+}
+
 @media (max-width: 860px) {
   .style-editor { grid-template-columns: 1fr; }
+  .style-guide { grid-template-columns: 1fr; }
   .style-preview-wrap { position: static; }
   .modal-wide { max-width: 560px; }
 }

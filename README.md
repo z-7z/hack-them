@@ -76,7 +76,14 @@ zeox.xyz dashboard keeps working either way.
   warning** ("Only continue if you trust this server. Never enter your
   details on a verification link from an unknown server.") and outside
   the fixed sign-in/consent card, so custom code cannot hide, overlay,
-  or replace them. An AI agent that scans custom code is planned; until
+  or replace them. The editor explains this split ("What you can
+  customize" vs "Fixed by Verify"), labels each part in the live
+  preview, and offers an **Insert starter template** button: a
+  commented, sectioned template (header/logo, title, description,
+  custom content) with `{{server_name}}`, `{{title}}`, and
+  `{{description}}` placeholders, replaced with HTML-escaped values
+  when the block renders. Inserting never deletes existing code — the
+  template is appended below it. An AI agent that scans custom code is planned; until
   then the sandbox is the boundary. Style is stored as
   `verify_links.style` (jsonb); if that column is missing in
   production, saving shows a clear error instead of silently dropping

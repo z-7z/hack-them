@@ -206,13 +206,120 @@ export function styleCssVars(style) {
   };
 }
 
+/* --------------------- template guidance --------------------- */
+
+/** Parts of the verify page the link owner fills in (editor guide). */
+export const CUSTOMIZABLE_PARTS = [
+  'Logo and background image (https URLs)',
+  'Colors: accent, background, card, and text',
+  'Title, description, and button text',
+  'Custom HTML/CSS block (decorative, sandboxed, no scripts)',
+];
+
+/** Parts Verify always renders itself; custom code cannot change them. */
+export const FIXED_PARTS = [
+  'Unknown-server warning at the top of the page',
+  'Discord / email sign-in form',
+  'Request email access — Agree / Disagree consent',
+  'Verification submit and duplicate checks',
+];
+
+/** Placeholders replaced (HTML-escaped) inside the custom HTML block. */
+export const TEMPLATE_PLACEHOLDERS = ['{{server_name}}', '{{title}}', '{{description}}'];
+
+/**
+ * Commented starter template for the custom HTML block. Section comments
+ * show the client exactly which part they are editing. The verification
+ * parts (warning, sign-in, consent, submit) are NOT in here on purpose:
+ * Verify renders them fixed, outside this block.
+ */
+export const STARTER_TEMPLATE = `<!-- ============================================================
+     Your custom block for {{server_name}}
+     This block is decorative only. It appears between the fixed
+     warning (top) and the fixed sign-in / consent card (below).
+     You cannot add scripts, forms, or buttons that submit here.
+     ============================================================ -->
+
+<!-- 1) HEADER / LOGO AREA
+     Put your server logo image here (https link), or delete
+     this section and use the Logo URL field instead. -->
+<div style="text-align:center;padding:20px 16px 4px">
+  <!-- <img src="https://example.com/logo.png" alt="" style="width:72px;height:72px;object-fit:contain"> -->
+</div>
+
+<!-- 2) TITLE
+     {{title}} is replaced with your Custom title field.
+     Edit the text or the style, or write your own heading. -->
+<h1 style="text-align:center;margin:8px 16px 4px;font-size:26px">
+  {{title}}
+</h1>
+
+<!-- 3) DESCRIPTION
+     {{description}} is replaced with your Description field.
+     Tell visitors what to do, e.g. which role they will get. -->
+<p style="text-align:center;margin:4px 16px 12px;opacity:.75">
+  {{description}}
+</p>
+
+<!-- 4) YOUR CUSTOM CONTENT
+     Anything decorative: server rules, a banner image, links
+     to your rules page. Keep it short so the sign-in card
+     below stays easy to reach. -->
+<div style="text-align:center;padding:0 16px 20px">
+  Welcome to {{server_name}}. Verify below to unlock the server.
+</div>
+
+<!-- NOT YOURS TO EDIT (fixed by Verify, shown outside this block):
+     - the unknown-server warning
+     - Discord / email sign-in
+     - Request email access (Agree / Disagree)
+     - the verification submit button -->`;
+
+/**
+ * Insert the starter template without destroying existing code: empty
+ * textarea gets the template, otherwise it is appended below a comment
+ * separator so nothing the client wrote is lost.
+ */
+export function insertStarterTemplate(current) {
+  const existing = String(current || '');
+  if (!existing.trim()) return STARTER_TEMPLATE;
+  return `${existing.replace(/\s+$/, '')}\n\n<!-- ===== starter template added below (your code above is untouched) ===== -->\n\n${STARTER_TEMPLATE}`;
+}
+
+export function escapeHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+/**
+ * Replace {{server_name}} / {{title}} / {{description}} with
+ * HTML-escaped values, so a server name like "<b>x</b>" can never
+ * inject markup into the custom block. Unknown placeholders are
+ * left as written.
+ */
+export function fillTemplatePlaceholders(html, values = {}) {
+  const map = {
+    server_name: values.server_name,
+    title: values.title,
+    description: values.description,
+  };
+  return String(html || '').replace(/\{\{(server_name|title|description)\}\}/g, (_, key) =>
+    escapeHtml(map[key] ?? ''),
+  );
+}
+
 /**
  * Build the sandboxed iframe document for custom HTML/CSS. The CSP
  * blocks scripts and network loads except https/data images and fonts;
  * combined with sandbox="" the block is purely decorative.
+ * `values` fills the {{...}} placeholders with escaped text.
  */
-export function buildCustomHtmlSrcDoc(html) {
-  const body = String(html || '');
+export function buildCustomHtmlSrcDoc(html, values = {}) {
+  const body = fillTemplatePlaceholders(html, values);
   return [
     '<!DOCTYPE html>',
     '<html><head><meta charset="utf-8">',
