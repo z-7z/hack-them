@@ -469,7 +469,6 @@ import {
   styleCssVars,
   TEMPLATE_PLACEHOLDERS,
   validateStyle,
-  VISITOR_WARNING,
 } from '../src/link-style.js';
 import { styleStorageError, updateLinkStyle } from '../src/data.js';
 
@@ -528,9 +527,7 @@ test('custom HTML renders only in a scriptless sandboxed frame with strict CSP',
   assert.equal(/script-src/.test(CUSTOM_HTML_CSP), false);
 });
 
-test('fixed warning + email-access consent constants', () => {
-  assert.match(VISITOR_WARNING, /Only continue if you trust this server/);
-  assert.match(VISITOR_WARNING, /unknown server/);
+test('email-access consent constants', () => {
   assert.equal(EMAIL_ACCESS_TITLE, 'Request email access');
   assert.equal(
     EMAIL_ACCESS_TEXT,
@@ -584,7 +581,6 @@ test('placeholders are replaced with HTML-escaped values only', () => {
 test('guide lists customizable vs fixed parts; editor shows guide, template button, preview labels', () => {
   assert.ok(CUSTOMIZABLE_PARTS.some((p) => /Logo/.test(p)));
   assert.ok(CUSTOMIZABLE_PARTS.some((p) => /Custom HTML\/CSS full-page design layer/.test(p)));
-  assert.ok(FIXED_PARTS.some((p) => /Unknown-server warning/.test(p)));
   assert.ok(FIXED_PARTS.some((p) => /Request email access/.test(p)));
   assert.ok(FIXED_PARTS.some((p) => /sign-in/.test(p)));
   const editor = readFileSync(new URL('../src/components/StyleEditor.jsx', import.meta.url), 'utf8');
@@ -593,21 +589,20 @@ test('guide lists customizable vs fixed parts; editor shows guide, template butt
     'Fixed by Verify',
     'Insert starter template',
     'Your full-page design',
-    'Fixed: warning',
     'Fixed: sign-in & consent',
     'preview-frame-full',
   ]) {
     assert.ok(editor.includes(text), `StyleEditor.jsx missing "${text}"`);
   }
-  // Preview labels are editor-only: the visitor page renders the warning
-  // and frame directly, without PreviewPart.
+  // Preview labels are editor-only: the visitor page renders the
+  // frame directly, without PreviewPart.
   const visitor = readFileSync(new URL('../src/pages/VerifyPage.jsx', import.meta.url), 'utf8');
   assert.equal(visitor.includes('PreviewPart'), false);
   assert.ok(visitor.includes('has-custom-html'));
   assert.ok(visitor.includes('CustomHtmlFrame'));
 });
 
-test('custom layer fills the viewport behind warning + card; code is split into files', () => {
+test('custom layer fills the viewport behind the card; code is split into files', () => {
   const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
   const full = css.slice(css.indexOf('.custom-html-fullpage'));
   assert.match(full, /position: fixed/);
@@ -616,7 +611,6 @@ test('custom layer fills the viewport behind warning + card; code is split into 
   assert.match(full, /height: 100%/);
   assert.match(full, /z-index: 0/);
   assert.match(css, /\.custom-html-frame \{[^}]*pointer-events: none/);
-  assert.match(css, /\.visitor-warning \{[^}]*z-index: 3/);
   assert.match(css, /\.has-custom-html \.verify-card \{[^}]*z-index: 2/);
   assert.match(css, /\.preview-frame-full \{[^}]*position: absolute;[^}]*inset: 0/);
   // App.jsx is router/composition only; pages/components are separate.
@@ -843,40 +837,31 @@ test('card/button/textbox CSS vars follow the design fields', () => {
   assert.equal(themed['--link-input-bg'], '#abcdef');
 });
 
-test('warning bar is fixed at the bottom; template documents the main card', () => {
+test('template documents the main card', () => {
   const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
-  assert.match(css, /\.verify-wrap > \.visitor-warning \{[^}]*position: fixed;[^}]*bottom:/);
-  assert.match(css, /\.verify-wrap \{ padding-bottom: 118px; \}/);
-  assert.match(css, /\.style-preview \.visitor-warning \{[^}]*position: relative/);
   assert.match(css, /backdrop-filter: blur\(var\(--link-card-blur\)\)/);
   assert.match(css, /\.buttons-auto \.verify-card \.btn-block/);
   assert.match(css, /\.verify-themed \.verify-card \.input::placeholder/);
-  // Visitor page renders the warning AFTER the card (bottom bar).
   const visitor = readFileSync(new URL('../src/pages/VerifyPage.jsx', import.meta.url), 'utf8');
-  assert.ok(visitor.indexOf('<VisitorWarning />') > visitor.indexOf('className="verify-card"'));
   for (const cls of ['btn-discord', 'btn-verify', 'btn-agree', 'btn-disagree', 'buttons-${pageStyle.button_width}']) {
     assert.ok(visitor.includes(cls), `VerifyPage.jsx missing ${cls}`);
   }
-  // Template: main-card section, card placeholders, bottom warning note.
-  for (const marker of ['MAIN CARD', '{{card_bg}}', '{{accent}}', 'warning bar (bottom)', 'glass backdrop blur', 'Textboxes:']) {
+  // Template: main-card section, card placeholders.
+  for (const marker of ['MAIN CARD', '{{card_bg}}', '{{accent}}', 'glass backdrop blur', 'Textboxes:']) {
     assert.ok(STARTER_TEMPLATE.includes(marker), `template missing ${marker}`);
   }
   assert.ok(CUSTOMIZABLE_PARTS.some((p) => /Main card design/.test(p)));
   assert.ok(CUSTOMIZABLE_PARTS.some((p) => /Buttons: Discord/.test(p)));
   assert.ok(CUSTOMIZABLE_PARTS.some((p) => /Textboxes:/.test(p)));
-  assert.ok(FIXED_PARTS.some((p) => /warning bar fixed at the bottom/.test(p)));
   const editor = readFileSync(new URL('../src/components/StyleEditor.jsx', import.meta.url), 'utf8');
   for (const text of [
     'Main card design', 'Card opacity', 'Card glass blur', 'Discord button color',
     'Agree button radius', 'Disagree button color', 'Button height (padding)',
     'Button width', 'Auto width', 'Textboxes', 'Placeholder color',
     'Focus border color', 'Textbox height (padding)', 'Your main card design',
-    'Fixed: warning (bottom)',
   ]) {
     assert.ok(editor.includes(text), `StyleEditor.jsx missing "${text}"`);
   }
-  // Preview warning comes after the preview card (bottom of the frame).
-  assert.ok(editor.indexOf('Fixed: warning (bottom)') > editor.indexOf('Your main card design'));
 });
 
 /* ---- subscription plans: Free vs Premium ---- */

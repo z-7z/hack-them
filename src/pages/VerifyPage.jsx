@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   captureDiscordIdentity,
   fetchPublicIp,
@@ -18,13 +18,13 @@ import {
 } from '../link-style.js';
 import { isSupabaseConfigured } from '../supabase.js';
 import { BrandMark } from '../components/ui.jsx';
-import { CustomHtmlFrame, VisitorWarning } from '../components/StyleEditor.jsx';
+import { CustomHtmlFrame } from '../components/StyleEditor.jsx';
 import { PENDING_TOKEN_KEY, VISITOR_TOKEN_KEY } from '../session-keys.js';
 
 /* Public verification page. The custom HTML design fills the whole
    viewport behind the main sign-in / consent card (center, designed
-   via validated style fields) and the fixed warning bar (bottom);
-   custom code cannot hide or click-capture them. */
+   via validated style fields); custom code cannot hide or
+   click-capture it. */
 
 export function VerifyPage({ token, authError = '' }) {
   const [link, setLink] = useState(null);
@@ -32,6 +32,7 @@ export function VerifyPage({ token, authError = '' }) {
   const [linkError, setLinkError] = useState('');
   const [reload, setReload] = useState(0);
   const [discordId, setDiscordId] = useState(null);
+  const [discordProfile, setDiscordProfile] = useState(null);
   // 'visitor' = this session came from Discord OAuth started on this link;
   // 'existing' = a session already existed before opening the link (likely
   // the owner) and must not be silently replaced.
@@ -78,6 +79,7 @@ export function VerifyPage({ token, authError = '' }) {
           const identity = await captureDiscordIdentity();
           if (!mounted || !identity) return;
           setDiscordId(identity.discord_id);
+          setDiscordProfile(identity);
           if (identity.name) setName((c) => c || identity.name);
           if (identity.email) setEmail((c) => c || identity.email);
         } else {
@@ -111,11 +113,18 @@ export function VerifyPage({ token, authError = '' }) {
 
   const status = linkStatus(link);
 
-  const finish = async (consent) => {
+  const finish = async (consent, completion = null) => {
     setBusy(true);
     setError('');
     const ip = await fetchPublicIp();
-    const result = await registerVerification({ token, name, email, discord_id: discordId, ip, consent });
+    const result = await registerVerification({
+      token,
+      name: completion?.name ?? name,
+      email: completion?.email ?? email,
+      discord_id: completion?.discord_id ?? discordId,
+      ip,
+      consent,
+    });
     setBusy(false);
     if (!result.ok) {
       setError(result.error);
@@ -133,6 +142,26 @@ export function VerifyPage({ token, authError = '' }) {
     }
     setStep('done');
   };
+
+  const autoSubmitRef = useRef(false);
+
+  // Discord fast-path: when the visitor returns from Discord OAuth with a
+  // name + email on their profile and the link is active, complete the
+  // verification immediately (lands on the done screen) instead of
+  // making them submit the prefilled form. Incomplete profiles fall
+  // back to the manual form; failures surface as a form error to retry.
+  useEffect(() => {
+    if (!discordProfile || autoSubmitRef.current) return;
+    if (!linkLoaded || !link || step !== 'form') return;
+    if (linkStatus(link) !== 'active') return;
+    if (!discordProfile.name || !discordProfile.email) return;
+    autoSubmitRef.current = true;
+    finish('agreed', {
+      name: discordProfile.name,
+      email: discordProfile.email,
+      discord_id: discordProfile.discord_id,
+    });
+  }, [discordProfile, linkLoaded, link, step]);
 
   const submitForm = (e) => {
     e.preventDefault();
@@ -306,9 +335,6 @@ export function VerifyPage({ token, authError = '' }) {
         )}
       </div>
       <p className="verify-foot muted">Protected by Verify</p>
-      {/* Fixed warning bar at the BOTTOM: outside/above the custom
-          layer, always visible, custom code cannot hide or cover it. */}
-      <VisitorWarning />
     </div>
   );
 }

@@ -16,14 +16,13 @@ import {
   styleCssVars,
   TEMPLATE_PLACEHOLDERS,
   validateStyle,
-  VISITOR_WARNING,
 } from '../link-style.js';
 import { BrandMark } from './ui.jsx';
 
 /* Custom Link Style editor + live preview. Custom HTML renders only
    in a sandboxed, pointer-events-none full-page frame behind the main
    card; the card, buttons and textboxes are designed with validated
-   editor fields. The fixed warning bar sits at the BOTTOM. */
+   editor fields. */
 
 export function CustomHtmlFrame({ html, className = 'custom-html-frame custom-html-fullpage', placeholders }) {
   if (!html || !html.trim()) return null;
@@ -48,14 +47,6 @@ function PreviewPart({ label, fixed, children }) {
       <span className={fixed ? 'preview-part-label is-fixed' : 'preview-part-label'}>{label}</span>
       {children}
     </div>
-  );
-}
-
-export function VisitorWarning() {
-  return (
-    <p className="visitor-warning" role="note">
-      <strong>Warning:</strong> {VISITOR_WARNING}
-    </p>
   );
 }
 
@@ -124,9 +115,6 @@ export function StylePreview({ style, serverName, requestEmail }) {
           </div>
         </PreviewPart>
         <div className="preview-spacer" />
-        <PreviewPart label="Fixed: warning (bottom)" fixed>
-          <VisitorWarning />
-        </PreviewPart>
       </div>
     </div>
   );

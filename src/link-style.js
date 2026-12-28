@@ -5,8 +5,8 @@
 // - Custom HTML/CSS is a decorative FULL-PAGE design layer: it fills the
 //   whole viewport inside a sandboxed iframe (sandbox="" — no scripts,
 //   no same-origin access) with a strict CSP, fixed behind everything
-//   with pointer-events disabled. The fixed visitor warning (bottom bar)
-//   and the auth/consent card live OUTSIDE that iframe, layered above it,
+//   with pointer-events disabled. The auth/consent card lives OUTSIDE
+//   that iframe, layered above it,
 //   so custom code cannot hide, overlay, replace, or click-capture them.
 // - The MAIN card itself (background/opacity, border, radius, shadow,
 //   blur), its buttons (Discord, verify, Agree, Disagree) and its
@@ -15,9 +15,6 @@
 // - Nothing is silently stripped: invalid values produce clear errors in
 //   the editor; when rendering a stored style, invalid values fall back
 //   to the defaults instead of breaking the verify page.
-
-export const VISITOR_WARNING =
-  'Only continue if you trust this server. Never enter your details on a verification link from an unknown server.';
 
 export const EMAIL_ACCESS_TITLE = 'Request email access';
 export const EMAIL_ACCESS_TEXT =
@@ -399,7 +396,6 @@ export const CUSTOMIZABLE_PARTS = [
 
 /** Parts Verify always renders itself; custom code cannot change them. */
 export const FIXED_PARTS = [
-  'Unknown-server warning bar fixed at the bottom of the page',
   'Discord / email sign-in form',
   'Request email access — Agree / Disagree consent',
   'Verification submit and duplicate checks',
@@ -411,8 +407,8 @@ export const TEMPLATE_PLACEHOLDERS = ['{{server_name}}', '{{title}}', '{{descrip
 /**
  * Commented full-page starter template. The custom layer fills the
  * ENTIRE viewport (like a landing page background/hero), while Verify
- * renders the main sign-in / consent card (center) and the warning
- * bar (bottom) fixed above it. The card, its buttons and textboxes
+ * renders the main sign-in / consent card (center)
+ * fixed above it. The card, its buttons and textboxes
  * are designed with the editor fields (see the MAIN CARD section in
  * the template) so sign-in/consent always stays functional.
  */
@@ -422,11 +418,9 @@ export const STARTER_TEMPLATE = `<!-- ==========================================
      main verification card. Verify always shows these fixed
      parts ABOVE your design, and you cannot hide or move them:
        - the main sign-in / consent card (center)
-       - the unknown-server warning bar (bottom)
      Tip: keep the CENTER of the page calm and leave it empty:
      the main card floats there. Put your big visuals at the
-     top, sides, and corners. Keep the very bottom clear too:
-     the fixed warning bar sits there.
+     top, sides, and corners.
      No scripts, forms, or submit buttons work in here.
      ============================================================ -->
 <style>
@@ -450,7 +444,7 @@ export const STARTER_TEMPLATE = `<!-- ==========================================
   }
   .spacer { flex: 1; } /* center space: the main card floats here */
   .footer {
-    padding: 20px 6vw 120px; /* bottom space clears the fixed warning bar */
+    padding: 20px 6vw 40px;
     display: flex; justify-content: space-between;
     gap: 16px; flex-wrap: wrap; font-size: 13px; opacity: .65;
   }
@@ -503,7 +497,7 @@ export const STARTER_TEMPLATE = `<!-- ==========================================
        Example: border: 1px solid {{accent}};
                 background: {{card_bg}}; -->
 
-  <!-- 6) FOOTER (above the fixed warning bar at the very bottom) -->
+  <!-- 6) FOOTER -->
   <footer class="footer">
     <span>{{server_name}}</span>
     <span>Verify in the card above to unlock the server.</span>
@@ -515,8 +509,7 @@ export const STARTER_TEMPLATE = `<!-- ==========================================
        its text and function are fixed)
      - Discord / email sign-in
      - Request email access (Agree / Disagree)
-     - the verification submit button
-     - the unknown-server warning bar (bottom) -->`;
+     - the verification submit button -->`;
 
 /**
  * Insert the starter template without destroying existing code: empty

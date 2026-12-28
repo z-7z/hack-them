@@ -678,26 +678,6 @@ p { margin: 0; }
 .modal-wide { max-width: 980px; }
 .modal-actions { display: flex; gap: 10px; margin-top: 18px; flex-wrap: wrap; }
 
-/* Fixed visitor warning: never themed by custom style, always layered
-   above the full-page custom design. */
-.visitor-warning {
-  position: relative;
-  z-index: 3;
-  width: 100%;
-  max-width: 560px;
-  margin: 0 0 14px;
-  background: #ffffff;
-  color: #141416;
-  border: 1px solid #141416;
-  border-left: 4px solid #141416;
-  border-radius: 10px;
-  padding: 12px 14px;
-  font-size: 14px;
-  line-height: 1.55;
-  text-align: left;
-  box-shadow: 0 4px 18px rgba(16, 16, 18, 0.12);
-}
-.style-preview .visitor-warning { max-width: 340px; margin: 0; }
 
 /* Full-page custom design layer: sandboxed iframe filling the whole
    viewport behind the warning and card. No pointer events, so it can
@@ -854,7 +834,6 @@ p { margin: 0; }
 @media (max-width: 720px) {
   .verify-wrap { padding: 18px 12px; }
   .verify-card { padding: 26px 20px; }
-  .visitor-warning { font-size: 13.5px; }
   .style-preview, .preview-overlay { min-height: 560px; }
   .preview-overlay { padding: 12px; }
 }
@@ -865,30 +844,9 @@ p { margin: 0; }
   .modal-wide { max-width: 560px; }
 }
 
-/* ---- Main card design + bottom warning bar ----
+/* ---- Main card design ----
    The card/buttons/textboxes are designed via validated style fields
-   (CSS variables from styleCssVars). The warning is a fixed bar at
-   the BOTTOM of the visitor page, above the custom design layer. */
-.verify-wrap { padding-bottom: 118px; }
-.verify-wrap > .visitor-warning {
-  position: fixed;
-  left: 50%;
-  transform: translateX(-50%);
-  bottom: calc(12px + env(safe-area-inset-bottom));
-  width: calc(100% - 24px);
-  max-width: 560px;
-  margin: 0;
-  z-index: 5;
-}
-/* In the editor preview the warning stays inside the frame, at its bottom. */
-.style-preview .visitor-warning {
-  position: relative;
-  left: auto;
-  transform: none;
-  bottom: auto;
-  width: 100%;
-  max-width: 340px;
-}
+   (CSS variables from styleCssVars). */
 .verify-themed .verify-card,
 .style-preview .style-preview-card {
   background: var(--link-card-bg);
@@ -999,11 +957,6 @@ p { margin: 0; }
 .range-row { display: flex; gap: 10px; align-items: center; }
 .range-input { flex: 1; min-width: 0; accent-color: #111113; }
 .range-number { width: 76px; flex: none; }
-
-@media (max-width: 720px) {
-  .verify-wrap { padding-bottom: 142px; }
-  .verify-wrap > .visitor-warning { bottom: calc(10px + env(safe-area-inset-bottom)); }
-}
 
 /* --------------------------- subscription --------------------------- */
 
