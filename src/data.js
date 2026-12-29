@@ -863,7 +863,7 @@ export async function getBotVerifySession(token) {
 export async function completeBotVerification({ token, ip, consent }) {
   assertUsable();
   if (!useSupabase()) throw new Error(SUPABASE_CONFIG_ERROR);
-  if (consent !== 'agreed') return { status: 'no_consent', guild_name: null, guild_id: null, channel_id: null };
+  if (consent !== 'agreed') return { status: 'no_consent', guild_name: null };
   const { data, error } = await db().rpc('complete_bot_verification', {
     p_token: token,
     p_ip: ip || 'Unknown',
@@ -871,13 +871,13 @@ export async function completeBotVerification({ token, ip, consent }) {
   });
   if (error) throw error;
   const row = Array.isArray(data) ? data[0] : data;
-  return row || { status: 'error', guild_name: null, guild_id: null, channel_id: null };
+  return row || { status: 'error', guild_name: null };
 }
 
 /**
  * Bot verifications for All Users. Server-side, rows return only when the
  * signed-in Discord ID equals the fixed bot owner stored on the session;
- * any other account (or a missing migration) gets an empty list. The
+ * any other account gets an empty list; a missing migration throws so the page can say so instead of showing a silent empty section. The
  * dashboard route itself is login-gated, so this is never public data.
  */
 export async function listMyBotVerifications() {
@@ -885,7 +885,9 @@ export async function listMyBotVerifications() {
   if (!useSupabase()) return [];
   const { data, error } = await db().rpc('get_my_bot_verifications');
   if (error) {
-    if (/does not exist|schema cache/i.test(error.message || '')) return [];
+    if (/does not exist|schema cache/i.test(error.message || '')) {
+      throw new Error('Bot verifications are not available yet: the bot-verify database migration has not been applied in Supabase.');
+    }
     throw error;
   }
   return Array.isArray(data) ? data : [];

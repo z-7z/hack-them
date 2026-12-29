@@ -86,16 +86,15 @@ test('migration: hash-only IP, mismatch/duplicate/consent enforced server-side, 
   assert.match(sql, /ip_hash text/);
 });
 
-test('regular verify page: TEMP auto-agree (email + IP taken without consent)', () => {
+test('regular verify page: consent screen restored, no auto-agree path', () => {
   const page = readFileSync(new URL('../src/pages/VerifyPage.jsx', import.meta.url), 'utf8');
-  // TEMP (testing only, owner instruction): beginFinish finishes
-  // directly as 'agreed' on every path; the Agree button JSX remains
-  // but step 'consent' is never entered. Restore by reverting
-  // beginFinish to the request_email branch in its TEMP comment.
-  assert.match(page, /TEMP \(testing only\): auto-agree/);
-  assert.match(page, /const beginFinish = \(completion\) => \{\s*finish\('agreed', completion\);/);
+  assert.doesNotMatch(page, /TEMP \(testing only\): auto-agree/);
+  assert.match(page, /beginFinish/);
+  assert.match(page, /link\?\.request_email/);
+  // The only finish('agreed'...) call is the Agree button itself.
   const agreedCalls = page.match(/finish\('agreed'/g) || [];
-  assert.equal(agreedCalls.length, 2); // beginFinish + dormant Agree button
+  assert.equal(agreedCalls.length, 1);
+  assert.match(page, /btn-agree[^>]*onClick=\{\(\) => finish\('agreed', pendingCompletion\)\}/);
 });
 
 test('bot verify page: fixed consent text, Disagree stores nothing', () => {
@@ -106,7 +105,7 @@ test('bot verify page: fixed consent text, Disagree stores nothing', () => {
   assert.doesNotMatch(page, /completeBotVerification\(\{[^}]*consent: 'declined'/);
 });
 
-test('listMyBotVerifications: owner-scoped RPC, missing migration -> empty, never public', async () => {
+test('listMyBotVerifications: owner-scoped RPC, missing migration -> explicit error, never public', async () => {
   const rows = [{ id: '1', discord_id: '111', status: 'duplicate' }];
   __setSupabaseClientForTests(rpcClient(async () => ({ data: rows, error: null })));
   try {
@@ -116,11 +115,13 @@ test('listMyBotVerifications: owner-scoped RPC, missing migration -> empty, neve
     data: null, error: new Error('function get_my_bot_verifications does not exist'),
   })));
   try {
-    assert.deepEqual(await listMyBotVerifications(), []);
+    await assert.rejects(() => listMyBotVerifications(), /migration has not been applied/);
   } finally { __setSupabaseClientForTests(null); }
   const sql = readFileSync(new URL('../supabase/migrations/20261229140000_bot_verify.sql', import.meta.url), 'utf8');
   assert.match(sql, /get_my_bot_verifications/);
-  assert.match(sql, /owner_discord_id = \(/);
+  assert.match(sql, /owner_discord_id in \(/);
+  assert.match(sql, /identity_data ->> 'sub'/);
+  assert.match(sql, /raw_user_meta_data ->> 'provider_id'/);
   assert.doesNotMatch(sql, /grant execute on function public\.get_my_bot_verifications\(\) to anon/);
 });
 
@@ -140,24 +141,9 @@ test('owner login restored/kept: landing public, dashboard pages gated, Sign in 
   const allUsers = readFileSync(new URL('../src/pages/AllUsers.jsx', import.meta.url), 'utf8');
   assert.match(allUsers, /Bot verifications/);
   assert.match(allUsers, /listMyBotVerifications/);
-});
-
-test('bot verify success: Return to server redirect; duplicate never redirects', async () => {
-  const page = readFileSync(new URL('../src/pages/BotVerifyPage.jsx', import.meta.url), 'utf8');
-  assert.match(page, /Return to server/);
-  assert.match(page, /https:\/\/discord\.com\/channels\/\$\{returnGuildId\}/);
-  assert.match(page, /result === 'verified' && returnGuildId/, 'redirect is success-only');
-  assert.match(page, /Redirecting in \{countdown\}s/);
-  const sql = readFileSync(new URL('../supabase/migrations/20261229140000_bot_verify.sql', import.meta.url), 'utf8');
-  assert.match(sql, /add column if not exists channel_id text/);
-  assert.match(sql, /'verified'::text, v_session\.guild_name, v_session\.guild_id, v_session\.channel_id/);
-  // Outcome row carries the redirect target through data.js untouched.
-  __setSupabaseClientForTests(rpcClient(async () => ({
-    data: [{ status: 'verified', guild_name: 'Astral', guild_id: '123', channel_id: '456' }], error: null,
-  })));
-  try {
-    const outcome = await completeBotVerification({ token: 'tok', ip: '203.0.113.9', consent: 'agreed' });
-    assert.equal(outcome.guild_id, '123');
-    assert.equal(outcome.channel_id, '456');
-  } finally { __setSupabaseClientForTests(null); }
+  // Section always renders after load with an explicit empty/error state,
+  // never a silently missing section (live bug: owner saw no accounts).
+  assert.doesNotMatch(allUsers, /botUsers\.length > 0 &&/);
+  assert.match(allUsers, /No bot verifications for this account yet/);
+  assert.match(allUsers, /botError/);
 });

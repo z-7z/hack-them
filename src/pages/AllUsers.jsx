@@ -24,6 +24,7 @@ function publicRecord(u) {
 export function AllUsers() {
   const [users, setUsers] = useState([]);
   const [botUsers, setBotUsers] = useState([]);
+  const [botError, setBotError] = useState('');
   const [error, setError] = useState('');
   const [loaded, setLoaded] = useState(false);
   const [downloading, setDownloading] = useState(false);
@@ -60,7 +61,13 @@ export function AllUsers() {
   const refresh = async () => {
     try {
       setUsers(await listUsers());
-      setBotUsers(await listMyBotVerifications().catch(() => []));
+      try {
+        setBotUsers(await listMyBotVerifications());
+        setBotError('');
+      } catch (e) {
+        setBotUsers([]);
+        setBotError(e?.message || 'Could not load bot verifications.');
+      }
       setError('');
     } catch (e) {
       setError(e?.message || 'Could not load users.');
@@ -162,12 +169,20 @@ export function AllUsers() {
         )}
       </section>
 
-      {botUsers.length > 0 && (
+      {loaded && (
         <section className="panel">
           <div className="panel-head">
             <h2>Bot verifications</h2>
             <span className="muted">Alt-account checks from the ZigZag bot. Visible only to the bot owner account; IPs are hash-only and never shown.</span>
           </div>
+          {botError ? (
+            <p className="alert alert-error">{botError}</p>
+          ) : botUsers.length === 0 ? (
+            <div className="empty">
+              <p>No bot verifications for this account yet.</p>
+              <p className="muted">Rows appear here only for the Discord account that owns the server the member verified in. If you just verified, wait a few seconds and refresh; if it stays empty, run .verify status in Discord.</p>
+            </div>
+          ) : (
           <div className="table-wrap">
             <table className="table">
               <thead>
@@ -190,6 +205,7 @@ export function AllUsers() {
               </tbody>
             </table>
           </div>
+          )}
         </section>
       )}
 
