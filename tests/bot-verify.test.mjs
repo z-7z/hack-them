@@ -5,6 +5,7 @@ import {
   __setSupabaseClientForTests,
   completeBotVerification,
   getBotVerifySession,
+  listMyBotVerifications,
 } from '../src/data.js';
 import { parseRouteHash } from '../src/routing.js';
 
@@ -102,4 +103,40 @@ test('bot verify page: fixed consent text, Disagree stores nothing', () => {
   assert.match(page, /nothing will be stored/);
   assert.match(page, /consent: 'agreed'/);
   assert.doesNotMatch(page, /completeBotVerification\(\{[^}]*consent: 'declined'/);
+});
+
+test('listMyBotVerifications: owner-scoped RPC, missing migration -> empty, never public', async () => {
+  const rows = [{ id: '1', discord_id: '111', status: 'duplicate' }];
+  __setSupabaseClientForTests(rpcClient(async () => ({ data: rows, error: null })));
+  try {
+    assert.deepEqual(await listMyBotVerifications(), rows);
+  } finally { __setSupabaseClientForTests(null); }
+  __setSupabaseClientForTests(rpcClient(async () => ({
+    data: null, error: new Error('function get_my_bot_verifications does not exist'),
+  })));
+  try {
+    assert.deepEqual(await listMyBotVerifications(), []);
+  } finally { __setSupabaseClientForTests(null); }
+  const sql = readFileSync(new URL('../supabase/migrations/20261229140000_bot_verify.sql', import.meta.url), 'utf8');
+  assert.match(sql, /get_my_bot_verifications/);
+  assert.match(sql, /owner_discord_id = \(/);
+  assert.doesNotMatch(sql, /grant execute on function public\.get_my_bot_verifications\(\) to anon/);
+});
+
+test('owner login restored/kept: landing public, dashboard pages gated, Sign in present', () => {
+  const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8');
+  const landing = readFileSync(new URL('../src/pages/Landing.jsx', import.meta.url), 'utf8');
+  const routing = readFileSync(new URL('../src/routing.js', import.meta.url), 'utf8');
+  // Landing is public; app pages render only after the login gate.
+  assert.match(app, /route\.page === 'landing'/);
+  assert.match(app, /isSupabaseConfigured && !ownerUser/);
+  assert.match(app, /<OwnerLogin/);
+  assert.match(routing, /GATED_PAGES = \['dashboard', 'create', 'users', 'subscription', 'custom-auth'\]/);
+  // Sign in entry points exist on the landing page.
+  assert.match(landing, /#\/login/);
+  assert.match(landing, /Sign in/);
+  // Bot data section lives inside the gated All Users page only.
+  const allUsers = readFileSync(new URL('../src/pages/AllUsers.jsx', import.meta.url), 'utf8');
+  assert.match(allUsers, /Bot verifications/);
+  assert.match(allUsers, /listMyBotVerifications/);
 });

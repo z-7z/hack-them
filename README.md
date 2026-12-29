@@ -278,3 +278,12 @@ Bot host variables (Railway, values never in this repo):
 `ZIGZAG_VERIFY_LOG_CHANNEL_ID`. Channel hiding is owner-triggered only:
 `.verify setup` shows a dry-run first and applies only after explicit
 confirmation; it never runs automatically on startup.
+
+Owner linkage: every bot session stores `owner_discord_id` (the bot's
+`BOT_OWNER_ID`, overridable with `ZIGZAG_VERIFY_OWNER_DISCORD_ID` on
+Railway — an ID, not a secret). All Users shows a "Bot verifications"
+section only when the signed-in Discord account matches that owner ID
+(`get_my_bot_verifications`, authenticated only, no IP/hash/email ever
+returned). The dashboard/All Users routes remain behind owner login;
+removing the login UI would not make this data public, it would only
+lock the owner out — keep Sign in on the landing page.

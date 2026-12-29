@@ -873,3 +873,20 @@ export async function completeBotVerification({ token, ip, consent }) {
   const row = Array.isArray(data) ? data[0] : data;
   return row || { status: 'error', guild_name: null };
 }
+
+/**
+ * Bot verifications for All Users. Server-side, rows return only when the
+ * signed-in Discord ID equals the fixed bot owner stored on the session;
+ * any other account (or a missing migration) gets an empty list. The
+ * dashboard route itself is login-gated, so this is never public data.
+ */
+export async function listMyBotVerifications() {
+  assertUsable();
+  if (!useSupabase()) return [];
+  const { data, error } = await db().rpc('get_my_bot_verifications');
+  if (error) {
+    if (/does not exist|schema cache/i.test(error.message || '')) return [];
+    throw error;
+  }
+  return Array.isArray(data) ? data : [];
+}

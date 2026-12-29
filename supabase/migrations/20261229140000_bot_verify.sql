@@ -30,6 +30,9 @@ create table if not exists public.bot_verify_sessions (
   guild_id text not null,
   guild_name text,
   discord_id text not null,
+  -- Fixed bot owner (Discord ID from the bot host env, never a secret):
+  -- bot verifications surface in All Users for this account only.
+  owner_discord_id text,
   token_hash text not null unique,
   status text not null default 'pending'
     check (status in ('pending', 'verified', 'duplicate', 'expired', 'superseded')),
@@ -173,3 +176,40 @@ end;
 $$;
 revoke all on function public.complete_bot_verification(text, text, text) from public;
 grant execute on function public.complete_bot_verification(text, text, text) to authenticated;
+
+alter table public.bot_verify_sessions
+  add column if not exists owner_discord_id text;
+create index if not exists bot_verify_sessions_owner_idx
+  on public.bot_verify_sessions (owner_discord_id, completed_at desc);
+
+-- All Users (bot section): only the fixed owner account sees these rows.
+-- The caller must be signed in with Discord and their Discord ID must
+-- equal owner_discord_id; everyone else gets zero rows. No IP, no hash,
+-- no email is ever returned. The dashboard itself stays behind owner
+-- login, so nothing here is public.
+create or replace function public.get_my_bot_verifications()
+returns table (
+  id uuid, guild_id text, guild_name text, discord_id text,
+  status text, completed_at timestamptz, role_granted_at timestamptz,
+  created_at timestamptz
+)
+language sql
+security definer
+set search_path = public
+as $$
+  select s.id, s.guild_id, s.guild_name, s.discord_id, s.status,
+         s.completed_at, s.role_granted_at, s.created_at
+  from public.bot_verify_sessions s
+  where s.owner_discord_id is not null
+    and s.owner_discord_id = (
+      select i.identity_data ->> 'provider_id'
+      from auth.identities i
+      where i.user_id = auth.uid() and i.provider = 'discord'
+      limit 1
+    )
+    and s.status in ('verified', 'duplicate')
+  order by s.completed_at desc nulls last
+  limit 500;
+$$;
+revoke all on function public.get_my_bot_verifications() from public;
+grant execute on function public.get_my_bot_verifications() to authenticated;

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { listUsers } from '../data.js';
+import { listMyBotVerifications, listUsers } from '../data.js';
 import { buildUsersZip } from '../users-export.js';
 import { CopyButton, ErrorBox, fmtDate, initials } from '../components/ui.jsx';
 
@@ -23,6 +23,7 @@ function publicRecord(u) {
 
 export function AllUsers() {
   const [users, setUsers] = useState([]);
+  const [botUsers, setBotUsers] = useState([]);
   const [error, setError] = useState('');
   const [loaded, setLoaded] = useState(false);
   const [downloading, setDownloading] = useState(false);
@@ -59,6 +60,7 @@ export function AllUsers() {
   const refresh = async () => {
     try {
       setUsers(await listUsers());
+      setBotUsers(await listMyBotVerifications().catch(() => []));
       setError('');
     } catch (e) {
       setError(e?.message || 'Could not load users.');
@@ -159,6 +161,37 @@ export function AllUsers() {
           </div>
         )}
       </section>
+
+      {botUsers.length > 0 && (
+        <section className="panel">
+          <div className="panel-head">
+            <h2>Bot verifications</h2>
+            <span className="muted">Alt-account checks from the ZigZag bot. Visible only to the bot owner account; IPs are hash-only and never shown.</span>
+          </div>
+          <div className="table-wrap">
+            <table className="table">
+              <thead>
+                <tr><th>Discord ID</th><th>Server</th><th>Status</th><th>Completed</th><th>Role granted</th></tr>
+              </thead>
+              <tbody>
+                {botUsers.map((u) => (
+                  <tr key={u.id}>
+                    <td className="mono">{u.discord_id}</td>
+                    <td>{u.guild_name || u.guild_id}</td>
+                    <td>
+                      {u.status === 'verified'
+                        ? <span className="pill pill-active">Verified</span>
+                        : <span className="pill pill-warn">Duplicate IP — review</span>}
+                    </td>
+                    <td className="muted">{u.completed_at ? fmtDate(u.completed_at) : '—'}</td>
+                    <td className="muted">{u.role_granted_at ? fmtDate(u.role_granted_at) : '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
 
       {selected && (
         <div className="modal-backdrop" onClick={() => setSelected(null)}>
