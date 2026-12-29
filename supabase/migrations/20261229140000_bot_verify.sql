@@ -63,18 +63,24 @@ create index if not exists bot_verified_members_ip_idx
 alter table public.bot_verified_members enable row level security;
 -- No policies: hash-only alt detection, readable by nobody from the client.
 
+-- Return-to-server redirect target, recorded by the bot at button press.
+alter table public.bot_verify_sessions
+  add column if not exists channel_id text;
+
 -- Public session lookup for the verify page. Reveals no discord_id, no IP,
--- no hash: only what the page needs to render (guild name + state).
-create or replace function public.get_bot_verify_session(p_token text)
-returns table (guild_name text, status text, expires_at timestamptz)
+-- no hash: only what the page needs to render (guild name + state +
+-- redirect target guild/channel ids, which the member already knows).
+drop function if exists public.get_bot_verify_session(text);
+create function public.get_bot_verify_session(p_token text)
+returns table (guild_name text, status text, expires_at timestamptz, guild_id text, channel_id text)
 language sql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
   select s.guild_name,
          case when s.status = 'pending' and s.expires_at <= now()
               then 'expired' else s.status end,
-         s.expires_at
+         s.expires_at, s.guild_id, s.channel_id
   from public.bot_verify_sessions s
   where s.token_hash = encode(digest(coalesce(p_token, ''), 'sha256'), 'hex')
   limit 1;
@@ -87,15 +93,16 @@ grant execute on function public.get_bot_verify_session(text) to anon, authentic
 -- p_consent must be 'agreed' (the fixed Agree screen); anything else stores
 -- nothing. Returns one row: status in
 -- verified | duplicate | mismatch | expired | used | not_found | no_consent.
-create or replace function public.complete_bot_verification(
+drop function if exists public.complete_bot_verification(text, text, text);
+create function public.complete_bot_verification(
   p_token text,
   p_ip text,
   p_consent text
 )
-returns table (status text, guild_name text)
+returns table (status text, guild_name text, guild_id text, channel_id text)
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 declare
   v_session public.bot_verify_sessions%rowtype;
@@ -104,7 +111,7 @@ declare
   v_salt text;
 begin
   if p_consent is distinct from 'agreed' then
-    return query select 'no_consent'::text, null::text;
+    return query select 'no_consent'::text, null::text, null::text, null::text;
     return;
   end if;
 
@@ -114,7 +121,7 @@ begin
   where i.user_id = auth.uid() and i.provider = 'discord'
   limit 1;
   if v_discord_id is null or v_discord_id = '' then
-    return query select 'mismatch'::text, null::text;
+    return query select 'mismatch'::text, null::text, null::text, null::text;
     return;
   end if;
 
@@ -123,24 +130,24 @@ begin
   where s.token_hash = encode(digest(coalesce(p_token, ''), 'sha256'), 'hex')
   for update;
   if not found then
-    return query select 'not_found'::text, null::text;
+    return query select 'not_found'::text, null::text, null::text, null::text;
     return;
   end if;
   if v_session.discord_id <> v_discord_id then
-    return query select 'mismatch'::text, v_session.guild_name;
+    return query select 'mismatch'::text, v_session.guild_name, v_session.guild_id, v_session.channel_id;
     return;
   end if;
   if v_session.status <> 'pending' then
-    return query select 'used'::text, v_session.guild_name;
+    return query select 'used'::text, v_session.guild_name, v_session.guild_id, v_session.channel_id;
     return;
   end if;
   if v_session.expires_at <= now() then
     update public.bot_verify_sessions set status = 'expired' where id = v_session.id;
-    return query select 'expired'::text, v_session.guild_name;
+    return query select 'expired'::text, v_session.guild_name, v_session.guild_id, v_session.channel_id;
     return;
   end if;
   if p_ip is null or p_ip = '' or p_ip = 'Unknown' then
-    return query select 'no_ip'::text, v_session.guild_name;
+    return query select 'no_ip'::text, v_session.guild_name, v_session.guild_id, v_session.channel_id;
     return;
   end if;
 
@@ -158,7 +165,7 @@ begin
        set status = 'duplicate', ip_hash = v_ip_hash,
            consent_at = now(), completed_at = now()
      where id = v_session.id;
-    return query select 'duplicate'::text, v_session.guild_name;
+    return query select 'duplicate'::text, v_session.guild_name, v_session.guild_id, v_session.channel_id;
     return;
   end if;
 
@@ -171,11 +178,15 @@ begin
      set status = 'verified', ip_hash = v_ip_hash,
          consent_at = now(), completed_at = now()
    where id = v_session.id;
-  return query select 'verified'::text, v_session.guild_name;
+  return query select 'verified'::text, v_session.guild_name, v_session.guild_id, v_session.channel_id;
 end;
 $$;
 revoke all on function public.complete_bot_verification(text, text, text) from public;
 grant execute on function public.complete_bot_verification(text, text, text) to authenticated;
+-- Supabase default privileges grant EXECUTE to anon at CREATE time and
+-- 'revoke all from public' does not remove that direct grant; revoke
+-- explicitly so this stays authenticated-only on every re-run.
+revoke execute on function public.complete_bot_verification(text, text, text) from anon;
 
 alter table public.bot_verify_sessions
   add column if not exists owner_discord_id text;
@@ -186,11 +197,13 @@ create index if not exists bot_verify_sessions_owner_idx
 -- account named mrd.dev see these rows (owner request 2026-12-29).
 -- The caller must be signed in with Discord and either their Discord ID
 -- equals owner_discord_id, or their Discord username is mrd.dev
--- (matched case-insensitively in every identity/metadata shape Supabase
--- may store it; a Discord identity is required, so an email signup that
--- merely sets its display name cannot match). Everyone else gets zero
--- rows. No IP, no hash, no email is ever returned. The dashboard itself
--- stays behind owner login, so nothing here is public.
+-- (case-insensitive). Matching reads auth.identities identity_data
+-- ONLY: raw_user_meta_data is writable by the user themself
+-- (auth.updateUser), so trusting it let anyone spoof the owner or
+-- mrd.dev and read this list. A Discord identity is required, so an
+-- email signup cannot match. Everyone else gets zero rows. No IP, no
+-- hash, no email is ever returned. The dashboard itself stays behind
+-- owner login, so nothing here is public.
 create or replace function public.get_my_bot_verifications()
 returns table (
   id uuid, guild_id text, guild_name text, discord_id text,
@@ -199,7 +212,7 @@ returns table (
 )
 language sql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
   select s.id, s.guild_id, s.guild_name, s.discord_id, s.status,
          s.completed_at, s.role_granted_at, s.created_at
@@ -207,11 +220,12 @@ as $$
   where (
     s.owner_discord_id is not null
     and s.owner_discord_id in (
-      -- Discord ID in every shape Supabase may store it: identity_data
-      -- provider_id/sub/id, the identities.provider_id column (newer
-      -- GoTrue, read via jsonb so older schemas do not break), and the
-      -- user metadata provider_id/sub. One brittle form returning null
-      -- made All Users silently empty for the real owner (live bug).
+      -- Discord ID in every identity_data shape Supabase may store it:
+      -- provider_id/sub, plus the identities.provider_id column (newer
+      -- GoTrue, read via jsonb so older schemas do not break). User
+      -- metadata is never trusted here (user-writable = spoofable).
+      -- One brittle form returning null made All Users silently empty
+      -- for the real owner (live bug).
       select v from (
         select i.identity_data ->> 'provider_id' as v
           from auth.identities i
@@ -224,18 +238,12 @@ as $$
         select to_jsonb(i) ->> 'provider_id'
           from auth.identities i
          where i.user_id = auth.uid() and i.provider = 'discord'
-        union all
-        select u.raw_user_meta_data ->> 'provider_id'
-          from auth.users u where u.id = auth.uid()
-        union all
-        select u.raw_user_meta_data ->> 'sub'
-          from auth.users u where u.id = auth.uid()
       ) ids where v is not null and v <> ''
     )
     or exists (
-      -- mrd.dev by Discord username, in every shape: identity_data and
-      -- user metadata user_name/preferred_username/name. The discord
-      -- identity row is required in both branches.
+      -- mrd.dev by Discord username from identity_data ONLY
+      -- (user_name/preferred_username/name). The Discord identity row
+      -- is required; user metadata is never consulted (spoofable).
       select 1
         from auth.identities i
        where i.user_id = auth.uid() and i.provider = 'discord'
@@ -243,19 +251,6 @@ as $$
            lower(coalesce(i.identity_data ->> 'user_name', '')) = 'mrd.dev'
            or lower(coalesce(i.identity_data ->> 'preferred_username', '')) = 'mrd.dev'
            or lower(coalesce(i.identity_data ->> 'name', '')) = 'mrd.dev'
-         )
-      union all
-      select 1
-        from auth.users u
-       where u.id = auth.uid()
-         and exists (
-           select 1 from auth.identities i
-            where i.user_id = auth.uid() and i.provider = 'discord'
-         )
-         and (
-           lower(coalesce(u.raw_user_meta_data ->> 'user_name', '')) = 'mrd.dev'
-           or lower(coalesce(u.raw_user_meta_data ->> 'preferred_username', '')) = 'mrd.dev'
-           or lower(coalesce(u.raw_user_meta_data ->> 'name', '')) = 'mrd.dev'
          )
     )
   )
@@ -265,3 +260,4 @@ as $$
 $$;
 revoke all on function public.get_my_bot_verifications() from public;
 grant execute on function public.get_my_bot_verifications() to authenticated;
+revoke execute on function public.get_my_bot_verifications() from anon;
