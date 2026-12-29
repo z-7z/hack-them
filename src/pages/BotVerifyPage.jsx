@@ -20,7 +20,7 @@ import { PENDING_BOT_TOKEN_KEY, VISITOR_TOKEN_KEY } from '../session-keys.js';
    hash of the IP is kept, to flag alt accounts in the same server. */
 
 const RESULT_TEXT = {
-  verified: 'You are verified. Your role will be granted in the server within a few seconds. You can close this page.',
+  verified: 'You are verified. Your role is granted in the server within a few seconds — returning you to the server now.',
   duplicate: 'This connection was already used to verify another account in this server, so verification is paused for manual review. You have not been banned. Contact the server staff if this is a shared network or a mistake.',
   mismatch: 'This verification link belongs to a different Discord account. Sign in with the account that pressed Verify Now, then open the link again.',
   expired: 'This verification link has expired. Go back to the server and press Verify Now again for a new link.',
@@ -37,6 +37,8 @@ export function BotVerifyPage({ token, authError = '' }) {
   const [signedIn, setSignedIn] = useState(false);
   const [step, setStep] = useState('start'); // start | consent | done
   const [result, setResult] = useState(null);
+  const [outcome, setOutcome] = useState(null);
+  const [countdown, setCountdown] = useState(3);
   const [error, setError] = useState(authError);
   const [busy, setBusy] = useState(false);
 
@@ -82,6 +84,7 @@ export function BotVerifyPage({ token, authError = '' }) {
       const ip = await fetchPublicIp();
       const outcome = await completeBotVerification({ token, ip, consent: 'agreed' });
       setResult(outcome.status);
+      setOutcome(outcome);
       setStep('done');
       try { await signOutVisitorSession(); } catch { /* result already stored */ }
       sessionStorage.removeItem(VISITOR_TOKEN_KEY);
@@ -95,6 +98,21 @@ export function BotVerifyPage({ token, authError = '' }) {
 
   const guildName = session?.guild_name || 'the server';
   const sessionState = session?.status;
+  // Success only: return to the server (verify channel when known).
+  // Duplicate/other results never auto-redirect as success.
+  const returnGuildId = outcome?.guild_id || session?.guild_id || null;
+  const returnChannelId = outcome?.channel_id || session?.channel_id || null;
+  const returnUrl = result === 'verified' && returnGuildId
+    ? `https://discord.com/channels/${returnGuildId}${returnChannelId ? `/${returnChannelId}` : ''}`
+    : null;
+
+  useEffect(() => {
+    if (!returnUrl) return undefined;
+    setCountdown(3);
+    const tick = setInterval(() => setCountdown((n) => Math.max(0, n - 1)), 1000);
+    const go = setTimeout(() => { window.location.href = returnUrl; }, 3000);
+    return () => { clearInterval(tick); clearTimeout(go); };
+  }, [returnUrl]);
 
   return (
     <div className="verify-wrap">
@@ -109,6 +127,12 @@ export function BotVerifyPage({ token, authError = '' }) {
           <div className="verify-body center">
             <h1>{result === 'verified' ? 'You are verified' : 'Verification not completed'}</h1>
             <p className="muted">{RESULT_TEXT[result] || 'Something went wrong. Press Verify Now in the server for a new link.'}</p>
+            {returnUrl && (
+              <>
+                <a className="btn btn-primary btn-block" href={returnUrl}>Return to server</a>
+                <p className="muted">Redirecting in {countdown}s… your verified role appears within a few seconds.</p>
+              </>
+            )}
           </div>
         ) : !session || sessionState !== 'pending' ? (
           <div className="verify-body center">

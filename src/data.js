@@ -863,7 +863,7 @@ export async function getBotVerifySession(token) {
 export async function completeBotVerification({ token, ip, consent }) {
   assertUsable();
   if (!useSupabase()) throw new Error(SUPABASE_CONFIG_ERROR);
-  if (consent !== 'agreed') return { status: 'no_consent', guild_name: null };
+  if (consent !== 'agreed') return { status: 'no_consent', guild_name: null, guild_id: null, channel_id: null };
   const { data, error } = await db().rpc('complete_bot_verification', {
     p_token: token,
     p_ip: ip || 'Unknown',
@@ -871,7 +871,7 @@ export async function completeBotVerification({ token, ip, consent }) {
   });
   if (error) throw error;
   const row = Array.isArray(data) ? data[0] : data;
-  return row || { status: 'error', guild_name: null };
+  return row || { status: 'error', guild_name: null, guild_id: null, channel_id: null };
 }
 
 /**

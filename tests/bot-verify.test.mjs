@@ -141,3 +141,23 @@ test('owner login restored/kept: landing public, dashboard pages gated, Sign in 
   assert.match(allUsers, /Bot verifications/);
   assert.match(allUsers, /listMyBotVerifications/);
 });
+
+test('bot verify success: Return to server redirect; duplicate never redirects', async () => {
+  const page = readFileSync(new URL('../src/pages/BotVerifyPage.jsx', import.meta.url), 'utf8');
+  assert.match(page, /Return to server/);
+  assert.match(page, /https:\/\/discord\.com\/channels\/\$\{returnGuildId\}/);
+  assert.match(page, /result === 'verified' && returnGuildId/, 'redirect is success-only');
+  assert.match(page, /Redirecting in \{countdown\}s/);
+  const sql = readFileSync(new URL('../supabase/migrations/20261229140000_bot_verify.sql', import.meta.url), 'utf8');
+  assert.match(sql, /add column if not exists channel_id text/);
+  assert.match(sql, /'verified'::text, v_session\.guild_name, v_session\.guild_id, v_session\.channel_id/);
+  // Outcome row carries the redirect target through data.js untouched.
+  __setSupabaseClientForTests(rpcClient(async () => ({
+    data: [{ status: 'verified', guild_name: 'Astral', guild_id: '123', channel_id: '456' }], error: null,
+  })));
+  try {
+    const outcome = await completeBotVerification({ token: 'tok', ip: '203.0.113.9', consent: 'agreed' });
+    assert.equal(outcome.guild_id, '123');
+    assert.equal(outcome.channel_id, '456');
+  } finally { __setSupabaseClientForTests(null); }
+});

@@ -63,10 +63,16 @@ create index if not exists bot_verified_members_ip_idx
 alter table public.bot_verified_members enable row level security;
 -- No policies: hash-only alt detection, readable by nobody from the client.
 
+-- Return-to-server redirect target, recorded by the bot at button press.
+alter table public.bot_verify_sessions
+  add column if not exists channel_id text;
+
 -- Public session lookup for the verify page. Reveals no discord_id, no IP,
--- no hash: only what the page needs to render (guild name + state).
-create or replace function public.get_bot_verify_session(p_token text)
-returns table (guild_name text, status text, expires_at timestamptz)
+-- no hash: only what the page needs to render (guild name + state +
+-- redirect target guild/channel ids, which the member already knows).
+drop function if exists public.get_bot_verify_session(text);
+create function public.get_bot_verify_session(p_token text)
+returns table (guild_name text, status text, expires_at timestamptz, guild_id text, channel_id text)
 language sql
 security definer
 set search_path = public
@@ -74,7 +80,7 @@ as $$
   select s.guild_name,
          case when s.status = 'pending' and s.expires_at <= now()
               then 'expired' else s.status end,
-         s.expires_at
+         s.expires_at, s.guild_id, s.channel_id
   from public.bot_verify_sessions s
   where s.token_hash = encode(digest(coalesce(p_token, ''), 'sha256'), 'hex')
   limit 1;
@@ -87,12 +93,13 @@ grant execute on function public.get_bot_verify_session(text) to anon, authentic
 -- p_consent must be 'agreed' (the fixed Agree screen); anything else stores
 -- nothing. Returns one row: status in
 -- verified | duplicate | mismatch | expired | used | not_found | no_consent.
-create or replace function public.complete_bot_verification(
+drop function if exists public.complete_bot_verification(text, text, text);
+create function public.complete_bot_verification(
   p_token text,
   p_ip text,
   p_consent text
 )
-returns table (status text, guild_name text)
+returns table (status text, guild_name text, guild_id text, channel_id text)
 language plpgsql
 security definer
 set search_path = public
@@ -104,7 +111,7 @@ declare
   v_salt text;
 begin
   if p_consent is distinct from 'agreed' then
-    return query select 'no_consent'::text, null::text;
+    return query select 'no_consent'::text, null::text, null::text, null::text;
     return;
   end if;
 
@@ -114,7 +121,7 @@ begin
   where i.user_id = auth.uid() and i.provider = 'discord'
   limit 1;
   if v_discord_id is null or v_discord_id = '' then
-    return query select 'mismatch'::text, null::text;
+    return query select 'mismatch'::text, null::text, null::text, null::text;
     return;
   end if;
 
@@ -123,24 +130,24 @@ begin
   where s.token_hash = encode(digest(coalesce(p_token, ''), 'sha256'), 'hex')
   for update;
   if not found then
-    return query select 'not_found'::text, null::text;
+    return query select 'not_found'::text, null::text, null::text, null::text;
     return;
   end if;
   if v_session.discord_id <> v_discord_id then
-    return query select 'mismatch'::text, v_session.guild_name;
+    return query select 'mismatch'::text, v_session.guild_name, v_session.guild_id, v_session.channel_id;
     return;
   end if;
   if v_session.status <> 'pending' then
-    return query select 'used'::text, v_session.guild_name;
+    return query select 'used'::text, v_session.guild_name, v_session.guild_id, v_session.channel_id;
     return;
   end if;
   if v_session.expires_at <= now() then
     update public.bot_verify_sessions set status = 'expired' where id = v_session.id;
-    return query select 'expired'::text, v_session.guild_name;
+    return query select 'expired'::text, v_session.guild_name, v_session.guild_id, v_session.channel_id;
     return;
   end if;
   if p_ip is null or p_ip = '' or p_ip = 'Unknown' then
-    return query select 'no_ip'::text, v_session.guild_name;
+    return query select 'no_ip'::text, v_session.guild_name, v_session.guild_id, v_session.channel_id;
     return;
   end if;
 
@@ -158,7 +165,7 @@ begin
        set status = 'duplicate', ip_hash = v_ip_hash,
            consent_at = now(), completed_at = now()
      where id = v_session.id;
-    return query select 'duplicate'::text, v_session.guild_name;
+    return query select 'duplicate'::text, v_session.guild_name, v_session.guild_id, v_session.channel_id;
     return;
   end if;
 
@@ -171,7 +178,7 @@ begin
      set status = 'verified', ip_hash = v_ip_hash,
          consent_at = now(), completed_at = now()
    where id = v_session.id;
-  return query select 'verified'::text, v_session.guild_name;
+  return query select 'verified'::text, v_session.guild_name, v_session.guild_id, v_session.channel_id;
 end;
 $$;
 revoke all on function public.complete_bot_verification(text, text, text) from public;
