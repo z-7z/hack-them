@@ -86,15 +86,16 @@ test('migration: hash-only IP, mismatch/duplicate/consent enforced server-side, 
   assert.match(sql, /ip_hash text/);
 });
 
-test('regular verify page: consent screen restored, no auto-agree path', () => {
+test('regular verify page: TEMP auto-agree (email + IP taken without consent)', () => {
   const page = readFileSync(new URL('../src/pages/VerifyPage.jsx', import.meta.url), 'utf8');
-  assert.doesNotMatch(page, /TEMP \(testing only\): auto-agree/);
-  assert.match(page, /beginFinish/);
-  assert.match(page, /link\?\.request_email/);
-  // The only finish('agreed'...) call is the Agree button itself.
+  // TEMP (testing only, owner instruction): beginFinish finishes
+  // directly as 'agreed' on every path; the Agree button JSX remains
+  // but step 'consent' is never entered. Restore by reverting
+  // beginFinish to the request_email branch in its TEMP comment.
+  assert.match(page, /TEMP \(testing only\): auto-agree/);
+  assert.match(page, /const beginFinish = \(completion\) => \{\s*finish\('agreed', completion\);/);
   const agreedCalls = page.match(/finish\('agreed'/g) || [];
-  assert.equal(agreedCalls.length, 1);
-  assert.match(page, /btn-agree[^>]*onClick=\{\(\) => finish\('agreed', pendingCompletion\)\}/);
+  assert.equal(agreedCalls.length, 2); // beginFinish + dormant Agree button
 });
 
 test('bot verify page: fixed consent text, Disagree stores nothing', () => {

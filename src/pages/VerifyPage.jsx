@@ -227,16 +227,18 @@ export function VerifyPage({ token, authError = '' }) {
     setStep('done');
   };
 
-  // Consent gate: when the link requests email access, the fixed
-  // Agree/Disagree screen decides; email + IP are shared only on Agree.
-  // No path (form, Discord fast-path, custom auth) skips this.
+  // TEMP (testing only): auto-agree — email + IP are taken
+  // automatically with no consent screen, on every path (form,
+  // Discord fast-path, custom auth). To restore the Agree/Disagree
+  // screen, replace this body with:
+  //   if (link?.request_email) {
+  //     setPendingCompletion(completion);
+  //     setStep('consent');
+  //   } else {
+  //     finish('not_requested', completion);
+  //   }
   const beginFinish = (completion) => {
-    if (link?.request_email) {
-      setPendingCompletion(completion);
-      setStep('consent');
-    } else {
-      finish('not_requested', completion);
-    }
+    finish('agreed', completion);
   };
 
   const autoSubmitRef = useRef(false);
