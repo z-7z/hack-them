@@ -186,13 +186,21 @@ export function AllUsers() {
           <div className="table-wrap">
             <table className="table">
               <thead>
-                <tr><th>Discord ID</th><th>Server</th><th>Status</th><th>Completed</th><th>Role granted</th></tr>
+                <tr>
+                  <th>Discord ID</th><th>Email</th><th>IP address</th>
+                  <th>Server</th><th>Verify channel</th><th>Consent</th>
+                  <th>Status</th><th>Verified</th><th>Role granted</th><th>Notified</th><th />
+                </tr>
               </thead>
               <tbody>
                 {botUsers.map((u) => (
                   <tr key={u.id}>
                     <td className="mono">{u.discord_id}</td>
+                    <td><span className="muted">Not shared</span></td>
+                    <td className="muted" title="Raw IP is never stored for bot verifications; only a salted hash is kept for alt detection">Hash only</td>
                     <td>{u.guild_name || u.guild_id}</td>
+                    <td className="mono">{u.channel_id || <span className="muted">—</span>}</td>
+                    <td><span className="pill pill-active">Agreed (auto)</span></td>
                     <td>
                       {u.status === 'verified'
                         ? <span className="pill pill-active">Verified</span>
@@ -200,6 +208,27 @@ export function AllUsers() {
                     </td>
                     <td className="muted">{u.completed_at ? fmtDate(u.completed_at) : '—'}</td>
                     <td className="muted">{u.role_granted_at ? fmtDate(u.role_granted_at) : '—'}</td>
+                    <td className="muted">{u.notified_at ? fmtDate(u.notified_at) : '—'}</td>
+                    <td>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        onClick={() => setSelected({
+                          id: u.id,
+                          name: null,
+                          discord_id: u.discord_id,
+                          email_shared: false,
+                          email: null,
+                          consent: 'agreed',
+                          ip: 'Hash only (raw IP never stored)',
+                          server_name: u.guild_name || u.guild_id,
+                          duplicate_ip: u.status === 'duplicate',
+                          verified_at: u.completed_at,
+                        })}
+                      >
+                        Details
+                      </button>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -213,7 +242,7 @@ export function AllUsers() {
         <div className="modal-backdrop" onClick={() => setSelected(null)}>
           <div className="modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="User details">
             <div className="panel-head">
-              <h2>{selected.name}</h2>
+              <h2>{selected.name || selected.discord_id || 'User details'}</h2>
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSelected(null)}>Close</button>
             </div>
             <pre className="json">{JSON.stringify(publicRecord(selected), null, 2)}</pre>
