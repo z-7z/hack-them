@@ -21,9 +21,9 @@ export function CreateLink({ subscription = null }) {
   const [serverName, setServerName] = useState('');
   const [expiry, setExpiry] = useState(168);
   const [maxUses, setMaxUses] = useState('');
-  // Request email access defaults ON for new links; the owner may turn
-  // it off per link. Visitors still press Agree before sharing.
-  const [requestEmail, setRequestEmail] = useState(true);
+  // TEMP (testing): email access is always on automatically — no
+  // consent toggle, matching the auto-agree verify flow. Restore by
+  // re-adding the toggle state/checkbox and the consent screen.
   const [style, setStyle] = useState(() => ({ ...DEFAULT_STYLE }));
   const [customizing, setCustomizing] = useState(null);
   const [created, setCreated] = useState(null);
@@ -56,7 +56,7 @@ export function CreateLink({ subscription = null }) {
       server_name: serverName,
       expires_in_hours: expiry,
       max_uses: maxUses === '' ? 0 : Number(maxUses),
-      request_email: requestEmail,
+      request_email: true, // TEMP: always request (auto, no toggle)
       style: premium ? checkedStyle.style : { ...DEFAULT_STYLE },
     });
     if (!result.ok) {
@@ -112,17 +112,6 @@ export function CreateLink({ subscription = null }) {
               />
             </label>
           </div>
-          <label className="field field-check">
-            <input
-              type="checkbox"
-              checked={requestEmail}
-              onChange={(e) => setRequestEmail(e.target.checked)}
-            />
-            <span>
-              <span className="field-label">Request email access</span>
-              <span className="muted">Visitors are asked for permission before their email is shared with you.</span>
-            </span>
-          </label>
           <div className="style-section">
             <h2>Custom Link Style {premium ? '' : <span className="pill">Premium</span>}</h2>
             <p className="muted">
@@ -136,7 +125,7 @@ export function CreateLink({ subscription = null }) {
                 style={style}
                 onChange={setStyle}
                 serverName={serverName}
-                requestEmail={requestEmail}
+                requestEmail={true}
               />
             ) : (
               <div className="locked-style">
@@ -144,7 +133,7 @@ export function CreateLink({ subscription = null }) {
                   <StylePreview
                     style={{ ...DEFAULT_STYLE }}
                     serverName={serverName}
-                    requestEmail={requestEmail}
+                    requestEmail={true}
                   />
                 </div>
                 <div className="locked-style-prompt">
