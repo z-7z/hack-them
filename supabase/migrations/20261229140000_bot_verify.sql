@@ -195,7 +195,13 @@ create index if not exists bot_verify_sessions_owner_idx
 -- All Users (bot section): the server-owner account and the Discord
 -- account named mrd.dev see these rows (owner request 2026-12-29).
 -- The caller must be signed in with Discord and either their Discord ID
--- equals owner_discord_id, or their Discord username is mrd.dev
+-- equals owner_discord_id, their Discord username is mrd.dev, or their
+-- Discord ID is the fixed viewer below. The ID branch exists because
+-- the mrd.dev account's stored identity_data name is 'mrd.dev#0'
+-- (legacy discriminator suffix), which a username equality check
+-- misses — matching by immutable Discord ID cannot miss and cannot
+-- be spoofed. Display names ('name') are never matched: they are not
+-- unique and anyone can set theirs to mrd.dev.
 -- (case-insensitive). Matching reads auth.identities identity_data
 -- ONLY: raw_user_meta_data is writable by the user themself
 -- (auth.updateUser), so trusting it let anyone spoof the owner or
@@ -241,16 +247,26 @@ as $$
     )
     or exists (
       -- mrd.dev by Discord username from identity_data ONLY
-      -- (user_name/preferred_username/name). The Discord identity row
-      -- is required; user metadata is never consulted (spoofable).
+      -- (user_name/preferred_username — unique usernames, '#0'
+      -- discriminator suffix stripped). The Discord identity row is
+      -- required; user metadata is never consulted (spoofable).
       select 1
         from auth.identities i
        where i.user_id = auth.uid() and i.provider = 'discord'
          and (
-           lower(coalesce(i.identity_data ->> 'user_name', '')) = 'mrd.dev'
-           or lower(coalesce(i.identity_data ->> 'preferred_username', '')) = 'mrd.dev'
-           or lower(coalesce(i.identity_data ->> 'name', '')) = 'mrd.dev'
+           lower(split_part(coalesce(i.identity_data ->> 'user_name', ''), '#', 1)) = 'mrd.dev'
+           or lower(split_part(coalesce(i.identity_data ->> 'preferred_username', ''), '#', 1)) = 'mrd.dev'
          )
+    )
+    or exists (
+      -- Fixed bot viewer by immutable Discord ID (see header): the
+      -- mrd.dev account. Sees every guild's bot verifications in
+      -- All Users, whatever owner_discord_id the bot recorded.
+      select 1
+        from auth.identities i
+       where i.user_id = auth.uid()
+         and i.provider = 'discord'
+         and coalesce(i.identity_data ->> 'provider_id', i.identity_data ->> 'sub', to_jsonb(i) ->> 'provider_id') = '1568317536465068124'
     )
   )
     and s.status in ('verified', 'duplicate')
