@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   captureDiscordIdentity,
   completeBotVerification,
@@ -15,9 +15,12 @@ import { PENDING_BOT_TOKEN_KEY, VISITOR_TOKEN_KEY } from '../session-keys.js';
 /* Bot verification page (ZigZag .send -> Verify Now button).
    One-time personal link bound to a Discord ID + guild. Discord sign-in
    is mandatory and must match the link owner (enforced server-side in
-   complete_bot_verification). The consent screen below is fixed: nothing
-   is stored before Agree, and Disagree completes nothing. Only a salted
-   hash of the IP is kept, to flag alt accounts in the same server. */
+   complete_bot_verification). TEMP (testing only, owner instruction):
+   no consent screen — completion runs automatically once the Discord
+   sign-in is detected; only a salted hash of the IP is kept, to flag
+   alt accounts in the same server. To restore the Agree screen, gate
+   the auto-complete effect below behind a button/step again and
+   re-add the p_consent check in complete_bot_verification. */
 
 const RESULT_TEXT = {
   verified: 'You are verified. Your role is granted in the server within a few seconds — returning you to the server now.',
@@ -27,7 +30,6 @@ const RESULT_TEXT = {
   used: 'This verification link was already used. If you are not verified yet, press Verify Now in the server for a new link.',
   not_found: 'This verification link does not exist. Press Verify Now in the server to get a personal link.',
   no_ip: 'We could not read your connection address, so the alt-account check cannot run. Disable any blocker for this page and try again.',
-  no_consent: 'Verification was not completed because you did not agree. Nothing was stored.',
 };
 
 export function BotVerifyPage({ token, authError = '' }) {
@@ -35,7 +37,7 @@ export function BotVerifyPage({ token, authError = '' }) {
   const [loadError, setLoadError] = useState('');
   const [identity, setIdentity] = useState(null);
   const [signedIn, setSignedIn] = useState(false);
-  const [step, setStep] = useState('start'); // start | consent | done
+  const [step, setStep] = useState('start'); // start | done
   const [result, setResult] = useState(null);
   const [outcome, setOutcome] = useState(null);
   const [countdown, setCountdown] = useState(3);
@@ -77,7 +79,7 @@ export function BotVerifyPage({ token, authError = '' }) {
     }
   };
 
-  const agree = async () => {
+  const complete = async () => {
     setBusy(true);
     setError('');
     try {
@@ -95,6 +97,17 @@ export function BotVerifyPage({ token, authError = '' }) {
       setBusy(false);
     }
   };
+
+  // TEMP (testing only): no consent screen — complete automatically
+  // as soon as the Discord sign-in is detected and the session is
+  // pending. The server still enforces the Discord-ID match.
+  const autoCompleteRef = useRef(false);
+  useEffect(() => {
+    if (!identity || autoCompleteRef.current) return;
+    if (!session || session.status !== 'pending') return;
+    autoCompleteRef.current = true;
+    complete();
+  }, [identity, session]);
 
   const guildName = session?.guild_name || 'the server';
   const sessionState = session?.status;
@@ -141,33 +154,6 @@ export function BotVerifyPage({ token, authError = '' }) {
               {loadError || RESULT_TEXT[sessionState === 'verified' || sessionState === 'duplicate' ? 'used' : sessionState] || RESULT_TEXT.not_found}
             </p>
           </div>
-        ) : step === 'consent' ? (
-          <div className="verify-body">
-            <h1>Alt-account check</h1>
-            <p className="consent-text">
-              To verify for <strong>“{guildName}”</strong>, your IP address will be
-              checked against accounts already verified in this server and stored
-              only as a one-way hash for alt-account comparison. Your raw IP and
-              your email are not shown to the bot or the server staff.
-            </p>
-            <p className="muted">
-              If you disagree, verification will not be completed and nothing will be stored.
-            </p>
-            {error && <p className="alert alert-error">{error}</p>}
-            <div className="consent-actions">
-              <button type="button" className="btn btn-primary btn-block btn-agree" disabled={busy} onClick={agree}>
-                {busy ? 'Verifying…' : 'Agree'}
-              </button>
-              <button
-                type="button"
-                className="btn btn-secondary btn-block btn-disagree"
-                disabled={busy}
-                onClick={() => { setResult('no_consent'); setStep('done'); }}
-              >
-                Disagree
-              </button>
-            </div>
-          </div>
         ) : (
           <div className="verify-body">
             <h1>Verify for {guildName}</h1>
@@ -179,9 +165,18 @@ export function BotVerifyPage({ token, authError = '' }) {
             {identity ? (
               <>
                 <p className="muted">Signed in as <strong>{identity.name || identity.discord_id}</strong>.</p>
-                <button type="button" className="btn btn-primary btn-block" onClick={() => setStep('consent')}>
-                  Continue
-                </button>
+                {error ? (
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-block"
+                    disabled={busy}
+                    onClick={() => { setError(''); autoCompleteRef.current = false; complete(); }}
+                  >
+                    Try again
+                  </button>
+                ) : (
+                  <p className="muted">Completing verification…</p>
+                )}
               </>
             ) : (
               <button

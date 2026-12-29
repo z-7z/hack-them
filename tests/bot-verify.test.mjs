@@ -77,8 +77,9 @@ test('migration: hash-only IP, mismatch/duplicate/consent enforced server-side, 
   assert.doesNotMatch(sql, /create policy/);
   // Salt is generated in-database, never a literal in the repo.
   assert.match(sql, /gen_random_bytes\(32\)/);
-  // Consent gate + Discord ID match + duplicate flag live in the RPC.
-  assert.match(sql, /p_consent is distinct from 'agreed'/);
+  // TEMP: no server-side consent gate (auto-complete); the Discord ID
+  // match + duplicate flag live in the RPC.
+  assert.doesNotMatch(sql, /p_consent is distinct from 'agreed'/);
   assert.match(sql, /v_session\.discord_id <> v_discord_id/);
   assert.match(sql, /'duplicate'/);
   // Raw IP column must not exist on bot tables.
@@ -90,8 +91,8 @@ test('regular verify page: TEMP auto-agree (email + IP taken without consent)', 
   const page = readFileSync(new URL('../src/pages/VerifyPage.jsx', import.meta.url), 'utf8');
   // TEMP (testing only, owner instruction): beginFinish finishes
   // directly as 'agreed' on every path; the Agree button JSX remains
-  // but step 'consent' is never entered. BotVerifyPage keeps its own
-  // fixed consent screen (its RPC requires it) — untouched here.
+  // but step 'consent' is never entered. BotVerifyPage is likewise
+  // TEMP-auto-complete (see its own test below).
   // Restore by reverting beginFinish to the request_email branch in
   // its TEMP comment.
   assert.match(page, /TEMP \(testing only\): auto-agree/);
@@ -103,12 +104,18 @@ test('regular verify page: TEMP auto-agree (email + IP taken without consent)', 
   assert.match(create, /request_email: true, \/\/ TEMP/);
 });
 
-test('bot verify page: fixed consent text, Disagree stores nothing', () => {
+test('bot verify page: TEMP auto-complete, no consent screen', () => {
   const page = readFileSync(new URL('../src/pages/BotVerifyPage.jsx', import.meta.url), 'utf8');
-  assert.match(page, /stored\s+only as a one-way hash/);
-  assert.match(page, /nothing will be stored/);
-  assert.match(page, /consent: 'agreed'/);
-  assert.doesNotMatch(page, /completeBotVerification\(\{[^}]*consent: 'declined'/);
+  // TEMP (testing only, owner instruction): completion runs
+  // automatically once Discord sign-in is detected; there is no
+  // Agree/Disagree screen. The RPC still enforces the Discord-ID
+  // match and stores only a salted IP hash. Restore by gating the
+  // auto-complete effect behind an Agree button again.
+  assert.match(page, /TEMP \(testing only, owner instruction\)[\s\S]{0,40}no consent screen/);
+  assert.match(page, /autoCompleteRef/);
+  assert.doesNotMatch(page, /setStep\('consent'\)/);
+  assert.doesNotMatch(page, /Alt-account check/);
+  assert.match(page, /consent: 'agreed'/); // param kept for API compat; RPC ignores it
 });
 
 test('listMyBotVerifications: owner-scoped RPC, missing migration -> explicit error, never public', async () => {
