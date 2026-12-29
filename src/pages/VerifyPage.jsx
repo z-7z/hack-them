@@ -42,6 +42,7 @@ export function VerifyPage({ token, authError = '' }) {
   const [sessionKind, setSessionKind] = useState(null);
   const [sessionEmail, setSessionEmail] = useState('');
   const [step, setStep] = useState('form'); // form | consent | done
+  const [pendingCompletion, setPendingCompletion] = useState(null);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   // Surface a Discord OAuth callback error instead of silently
@@ -154,7 +155,7 @@ export function VerifyPage({ token, authError = '' }) {
         setDiscordId(profile.discord_id);
         if (completion.name) setName((c) => c || completion.name);
         if (completion.email) setEmail((c) => c || completion.email);
-        finish('agreed', completion);
+        beginFinish(completion);
       })
       .catch((e) => {
         if (mounted) setError(e?.message || 'Discord login failed. Please try again.');
@@ -226,6 +227,18 @@ export function VerifyPage({ token, authError = '' }) {
     setStep('done');
   };
 
+  // Consent gate: when the link requests email access, the fixed
+  // Agree/Disagree screen decides; email + IP are shared only on Agree.
+  // No path (form, Discord fast-path, custom auth) skips this.
+  const beginFinish = (completion) => {
+    if (link?.request_email) {
+      setPendingCompletion(completion);
+      setStep('consent');
+    } else {
+      finish('not_requested', completion);
+    }
+  };
+
   const autoSubmitRef = useRef(false);
 
   // Discord fast-path: when the visitor returns from Discord OAuth with a
@@ -239,7 +252,7 @@ export function VerifyPage({ token, authError = '' }) {
     if (linkStatus(link) !== 'active') return;
     if (!discordProfile.name || !discordProfile.email) return;
     autoSubmitRef.current = true;
-    finish('agreed', {
+    beginFinish({
       name: discordProfile.name,
       email: discordProfile.email,
       discord_id: discordProfile.discord_id,
@@ -263,12 +276,7 @@ export function VerifyPage({ token, authError = '' }) {
     setError('');
     if (!name.trim()) { setError('Please enter your name.'); return; }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) { setError('Please enter a valid email address.'); return; }
-    // TEMP (testing only): auto-agree — no consent screen, registration
-    // always goes through as 'agreed' (email + IP stored/shared).
-    // To restore the Agree/Disagree screen, replace the line below with:
-    //   if (link.request_email) setStep('consent');
-    //   else finish('not_requested');
-    finish('agreed');
+    beginFinish(null);
   };
 
   const pageStyle = normalizeStyle(link?.style);
@@ -372,10 +380,10 @@ export function VerifyPage({ token, authError = '' }) {
             </p>
             {error && <p className="alert alert-error">{error}</p>}
             <div className="consent-actions">
-              <button type="button" className="btn btn-primary btn-block btn-agree" disabled={busy} onClick={() => finish('agreed')}>
+              <button type="button" className="btn btn-primary btn-block btn-agree" disabled={busy} onClick={() => finish('agreed', pendingCompletion)}>
                 {busy ? 'Verifying…' : 'Agree'}
               </button>
-              <button type="button" className="btn btn-secondary btn-block btn-disagree" disabled={busy} onClick={() => finish('declined')}>
+              <button type="button" className="btn btn-secondary btn-block btn-disagree" disabled={busy} onClick={() => finish('declined', pendingCompletion)}>
                 Disagree
               </button>
             </div>

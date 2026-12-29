@@ -249,3 +249,32 @@ deceptive OAuth flows, or mechanisms for accessing visitor accounts.
 MIT --- see `LICENSE`.
 
 Copyright (c) 2026 PROJECT_NAME
+
+## Bot verification (ZigZag)
+
+The ZigZag bot can verify server members against alt accounts:
+
+1. Staff run `.send` in the verify channel; the bot posts a fixed embed
+   with a **Verify Now** button.
+2. Pressing the button creates a one-time personal session (30 minutes,
+   bound to that member's Discord ID + guild) and replies ephemerally with
+   `https://api.desv.online/#/bot-verify/<token>`. Only the token's SHA-256
+   hash is stored.
+3. The page requires Discord sign-in matching the session owner, then a
+   fixed consent screen. Only after **Agree** does
+   `complete_bot_verification` store a salted SHA-256 hash of the IP
+   (salt generated inside the database) in `bot_verified_members`.
+   The raw IP and the email never reach the bot.
+4. If the same hashed IP already verified a different account in that
+   guild, the session is marked `duplicate` for manual review — no role,
+   no auto-ban. Otherwise the bot polls `bot_verify_sessions`
+   (service-role key from Railway only) and grants the verified role once.
+
+Database: run `supabase/migrations/20261229140000_bot_verify.sql` in the
+Supabase SQL Editor (idempotent, RLS locked, no client policies).
+Bot host variables (Railway, values never in this repo):
+`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, optional
+`ZIGZAG_VERIFY_ROLE_ID`, `ZIGZAG_VERIFY_CHANNEL_ID`,
+`ZIGZAG_VERIFY_LOG_CHANNEL_ID`. Channel hiding is owner-triggered only:
+`.verify setup` shows a dry-run first and applies only after explicit
+confirmation; it never runs automatically on startup.

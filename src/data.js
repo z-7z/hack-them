@@ -842,3 +842,34 @@ export async function fetchPublicIp(timeoutMs = 4000) {
     return 'Unknown';
   }
 }
+
+/* ------------------------- Bot verification ------------------------- */
+// ZigZag bot flow: .send posts a Verify Now button; pressing it creates a
+// one-time session (bot side, service role) and DMs/ephemerally replies a
+// https://api.desv.online/#/bot-verify/<token> link bound to that member.
+// The page requires Discord sign-in matching the session's Discord ID and
+// a fixed Agree screen before complete_bot_verification stores a salted
+// IP hash (never the raw IP, never the email) for alt detection.
+
+export async function getBotVerifySession(token) {
+  assertUsable();
+  if (!useSupabase()) throw new Error(SUPABASE_CONFIG_ERROR);
+  const { data, error } = await db().rpc('get_bot_verify_session', { p_token: token });
+  if (error) throw error;
+  const row = Array.isArray(data) ? data[0] : data;
+  return row || null;
+}
+
+export async function completeBotVerification({ token, ip, consent }) {
+  assertUsable();
+  if (!useSupabase()) throw new Error(SUPABASE_CONFIG_ERROR);
+  if (consent !== 'agreed') return { status: 'no_consent', guild_name: null };
+  const { data, error } = await db().rpc('complete_bot_verification', {
+    p_token: token,
+    p_ip: ip || 'Unknown',
+    p_consent: consent,
+  });
+  if (error) throw error;
+  const row = Array.isArray(data) ? data[0] : data;
+  return row || { status: 'error', guild_name: null };
+}

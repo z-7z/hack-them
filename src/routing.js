@@ -4,6 +4,8 @@ export function parseRouteHash(hash) {
   const path = String(hash || '').replace(/^#/, '');
   const verify = path.match(/^\/verify\/([A-Za-z0-9]+)$/);
   if (verify) return { page: 'verify', token: verify[1] };
+  const botVerify = path.match(/^\/bot-verify\/([A-Za-z0-9]+)$/);
+  if (botVerify) return { page: 'bot-verify', token: botVerify[1] };
   if (path === '' || path === '/') return { page: 'landing' };
   if (path.startsWith('/login')) return { page: 'login' };
   if (path.startsWith('/create')) return { page: 'create' };

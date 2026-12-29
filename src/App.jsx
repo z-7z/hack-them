@@ -7,13 +7,14 @@ import {
 } from './supabase.js';
 import { consumeAuthCallbackError } from './auth-callback.js';
 import { parseRouteHash, GATED_PAGES } from './routing.js';
-import { PENDING_TOKEN_KEY, VISITOR_TOKEN_KEY } from './session-keys.js';
+import { PENDING_BOT_TOKEN_KEY, PENDING_TOKEN_KEY, VISITOR_TOKEN_KEY } from './session-keys.js';
 import { Shell } from './components/Shell.jsx';
 import { Landing } from './pages/Landing.jsx';
 import { Dashboard } from './pages/Dashboard.jsx';
 import { CreateLink } from './pages/CreateLink.jsx';
 import { AllUsers } from './pages/AllUsers.jsx';
 import { VerifyPage } from './pages/VerifyPage.jsx';
+import { BotVerifyPage } from './pages/BotVerifyPage.jsx';
 import { OwnerLogin } from './pages/Login.jsx';
 import { Subscription } from './pages/Subscription.jsx';
 import { CustomAuth } from './pages/CustomAuth.jsx';
@@ -69,9 +70,14 @@ export default function App() {
       setOwnerUser(user || null);
       if (user) {
         // Visitor returning from Discord OAuth: restore the pending verify link.
-        const pending = sessionStorage.getItem(PENDING_TOKEN_KEY);
-        if (pending && !window.location.hash.startsWith('#/verify/')) {
-          window.location.hash = `#/verify/${pending}`;
+        const pendingBot = sessionStorage.getItem(PENDING_BOT_TOKEN_KEY);
+        if (pendingBot && !window.location.hash.startsWith('#/bot-verify/')) {
+          window.location.hash = `#/bot-verify/${pendingBot}`;
+        } else {
+          const pending = sessionStorage.getItem(PENDING_TOKEN_KEY);
+          if (pending && !window.location.hash.startsWith('#/verify/')) {
+            window.location.hash = `#/verify/${pending}`;
+          }
         }
       }
     });
@@ -98,6 +104,7 @@ export default function App() {
   if (needsSupabaseConfig) return <ConfigErrorScreen />;
 
   if (route.page === 'verify') return <VerifyPage token={route.token} authError={callbackError} />;
+  if (route.page === 'bot-verify') return <BotVerifyPage token={route.token} authError={callbackError} />;
 
   // Public landing page at the root; no login required to view it.
   if (route.page === 'landing') {
@@ -146,6 +153,7 @@ export default function App() {
       onSignOut={isSupabaseConfigured ? async () => {
         sessionStorage.removeItem(VISITOR_TOKEN_KEY);
         sessionStorage.removeItem(PENDING_TOKEN_KEY);
+        sessionStorage.removeItem(PENDING_BOT_TOKEN_KEY);
         try {
           await signOutOwner();
           window.location.hash = '#/';

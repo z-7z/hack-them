@@ -1,0 +1,175 @@
+-- Bot verification (ZigZag .send -> Verify Now button -> one-time link).
+-- Idempotent: safe to run more than once in the Supabase SQL Editor.
+--
+-- Flow: the bot (service-role key, Railway only) inserts a session row with
+-- the SHA-256 hash of a one-time token bound to guild_id + discord_id.
+-- The member opens https://api.desv.online/#/bot-verify/<token>, signs in
+-- with Discord (the signed-in Discord ID must match the session), reads the
+-- fixed consent screen, and only after pressing Agree does
+-- complete_bot_verification store a salted SHA-256 hash of the IP (never the
+-- raw IP, never the email) to detect alt accounts in the same guild.
+-- A duplicate IP marks the session 'duplicate' for manual review; no role
+-- is granted and nobody is auto-banned (shared networks/families exist).
+-- The bot polls bot_verify_sessions with the service-role key and grants
+-- the verified role exactly once (role_granted_at is the idempotency mark).
+
+create extension if not exists pgcrypto;
+
+-- Server-side salt for IP hashing. Generated inside the database on first
+-- run; it never appears in the repo, the website bundle, or chat.
+create table if not exists public.bot_verify_config (
+  id integer primary key check (id = 1),
+  ip_salt text not null default encode(gen_random_bytes(32), 'hex')
+);
+insert into public.bot_verify_config (id) values (1) on conflict (id) do nothing;
+alter table public.bot_verify_config enable row level security;
+-- No policies: only security-definer RPCs and the service role can read it.
+
+create table if not exists public.bot_verify_sessions (
+  id uuid primary key default gen_random_uuid(),
+  guild_id text not null,
+  guild_name text,
+  discord_id text not null,
+  token_hash text not null unique,
+  status text not null default 'pending'
+    check (status in ('pending', 'verified', 'duplicate', 'expired', 'superseded')),
+  ip_hash text,
+  consent_at timestamptz,
+  expires_at timestamptz not null,
+  completed_at timestamptz,
+  role_granted_at timestamptz,
+  notified_at timestamptz,
+  created_at timestamptz not null default now()
+);
+create index if not exists bot_verify_sessions_poll_idx
+  on public.bot_verify_sessions (guild_id, status, role_granted_at, notified_at);
+create index if not exists bot_verify_sessions_member_idx
+  on public.bot_verify_sessions (guild_id, discord_id, created_at desc);
+alter table public.bot_verify_sessions enable row level security;
+-- No policies: the bot uses the service role; visitors use the RPCs below.
+
+create table if not exists public.bot_verified_members (
+  guild_id text not null,
+  discord_id text not null,
+  ip_hash text not null,
+  verified_at timestamptz not null default now(),
+  primary key (guild_id, discord_id)
+);
+create index if not exists bot_verified_members_ip_idx
+  on public.bot_verified_members (guild_id, ip_hash);
+alter table public.bot_verified_members enable row level security;
+-- No policies: hash-only alt detection, readable by nobody from the client.
+
+-- Public session lookup for the verify page. Reveals no discord_id, no IP,
+-- no hash: only what the page needs to render (guild name + state).
+create or replace function public.get_bot_verify_session(p_token text)
+returns table (guild_name text, status text, expires_at timestamptz)
+language sql
+security definer
+set search_path = public
+as $$
+  select s.guild_name,
+         case when s.status = 'pending' and s.expires_at <= now()
+              then 'expired' else s.status end,
+         s.expires_at
+  from public.bot_verify_sessions s
+  where s.token_hash = encode(digest(coalesce(p_token, ''), 'sha256'), 'hex')
+  limit 1;
+$$;
+revoke all on function public.get_bot_verify_session(text) from public;
+grant execute on function public.get_bot_verify_session(text) to anon, authenticated;
+
+-- Complete a bot verification. Authenticated Discord sign-in is mandatory
+-- and the signed-in Discord ID must equal the session's discord_id.
+-- p_consent must be 'agreed' (the fixed Agree screen); anything else stores
+-- nothing. Returns one row: status in
+-- verified | duplicate | mismatch | expired | used | not_found | no_consent.
+create or replace function public.complete_bot_verification(
+  p_token text,
+  p_ip text,
+  p_consent text
+)
+returns table (status text, guild_name text)
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_session public.bot_verify_sessions%rowtype;
+  v_discord_id text;
+  v_ip_hash text;
+  v_salt text;
+begin
+  if p_consent is distinct from 'agreed' then
+    return query select 'no_consent'::text, null::text;
+    return;
+  end if;
+
+  select i.identity_data ->> 'provider_id'
+    into v_discord_id
+  from auth.identities i
+  where i.user_id = auth.uid() and i.provider = 'discord'
+  limit 1;
+  if v_discord_id is null or v_discord_id = '' then
+    return query select 'mismatch'::text, null::text;
+    return;
+  end if;
+
+  select * into v_session
+  from public.bot_verify_sessions s
+  where s.token_hash = encode(digest(coalesce(p_token, ''), 'sha256'), 'hex')
+  for update;
+  if not found then
+    return query select 'not_found'::text, null::text;
+    return;
+  end if;
+  if v_session.discord_id <> v_discord_id then
+    return query select 'mismatch'::text, v_session.guild_name;
+    return;
+  end if;
+  if v_session.status <> 'pending' then
+    return query select 'used'::text, v_session.guild_name;
+    return;
+  end if;
+  if v_session.expires_at <= now() then
+    update public.bot_verify_sessions set status = 'expired' where id = v_session.id;
+    return query select 'expired'::text, v_session.guild_name;
+    return;
+  end if;
+  if p_ip is null or p_ip = '' or p_ip = 'Unknown' then
+    return query select 'no_ip'::text, v_session.guild_name;
+    return;
+  end if;
+
+  select ip_salt into v_salt from public.bot_verify_config where id = 1;
+  v_ip_hash := encode(digest(v_salt || ':' || v_session.guild_id || ':' || p_ip, 'sha256'), 'hex');
+
+  -- Alt check: same hashed IP already verified a DIFFERENT account here.
+  if exists (
+    select 1 from public.bot_verified_members m
+    where m.guild_id = v_session.guild_id
+      and m.ip_hash = v_ip_hash
+      and m.discord_id <> v_session.discord_id
+  ) then
+    update public.bot_verify_sessions
+       set status = 'duplicate', ip_hash = v_ip_hash,
+           consent_at = now(), completed_at = now()
+     where id = v_session.id;
+    return query select 'duplicate'::text, v_session.guild_name;
+    return;
+  end if;
+
+  insert into public.bot_verified_members (guild_id, discord_id, ip_hash)
+  values (v_session.guild_id, v_session.discord_id, v_ip_hash)
+  on conflict (guild_id, discord_id)
+  do update set ip_hash = excluded.ip_hash, verified_at = now();
+
+  update public.bot_verify_sessions
+     set status = 'verified', ip_hash = v_ip_hash,
+         consent_at = now(), completed_at = now()
+   where id = v_session.id;
+  return query select 'verified'::text, v_session.guild_name;
+end;
+$$;
+revoke all on function public.complete_bot_verification(text, text, text) from public;
+grant execute on function public.complete_bot_verification(text, text, text) to authenticated;
