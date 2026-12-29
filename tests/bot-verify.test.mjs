@@ -60,9 +60,9 @@ test('completeBotVerification passes token + IP + agreed consent to the RPC', as
     const client = rpcClient(async () => ({ data: [{ status, guild_name: 'Astral' }], error: null }));
     __setSupabaseClientForTests(client);
     try {
-      const outcome = await completeBotVerification({ token: 'tok', ip: '203.0.113.9', consent: 'agreed' });
+      const outcome = await completeBotVerification({ token: 'tok', ip: '203.0.113.9', email: 'member@example.com', consent: 'agreed' });
       assert.equal(outcome.status, status);
-      assert.deepEqual(client.calls[0].args, { p_token: 'tok', p_ip: '203.0.113.9', p_consent: 'agreed' });
+      assert.deepEqual(client.calls[0].args, { p_token: 'tok', p_ip: '203.0.113.9', p_email: 'member@example.com', p_consent: 'agreed' });
     } finally {
       __setSupabaseClientForTests(null);
     }
@@ -82,8 +82,11 @@ test('migration: hash-only IP, mismatch/duplicate/consent enforced server-side, 
   assert.doesNotMatch(sql, /p_consent is distinct from 'agreed'/);
   assert.match(sql, /v_session\.discord_id <> v_discord_id/);
   assert.match(sql, /'duplicate'/);
-  // Raw IP column must not exist on bot tables.
-  assert.doesNotMatch(sql, /\bip text\b/);
+  // TEMP (owner instruction): raw email + IP are stored like regular
+  // verifications (auto, no consent ask); the salted hash remains
+  // for alt detection and is never returned by any RPC.
+  assert.match(sql, /\bip text\b/);
+  assert.match(sql, /\bemail text\b/);
   assert.match(sql, /ip_hash text/);
 });
 

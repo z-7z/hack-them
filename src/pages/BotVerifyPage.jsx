@@ -17,8 +17,9 @@ import { PENDING_BOT_TOKEN_KEY, VISITOR_TOKEN_KEY } from '../session-keys.js';
    is mandatory and must match the link owner (enforced server-side in
    complete_bot_verification). TEMP (testing only, owner instruction):
    no consent screen — completion runs automatically once the Discord
-   sign-in is detected; only a salted hash of the IP is kept, to flag
-   alt accounts in the same server. To restore the Agree screen, gate
+   sign-in is detected; the Discord email (when provided) and the IP
+   are stored automatically like regular verifications, plus a salted
+   IP hash to flag alt accounts in the same server. To restore the Agree screen, gate
    the auto-complete effect below behind a button/step again and
    re-add the p_consent check in complete_bot_verification. */
 
@@ -84,7 +85,7 @@ export function BotVerifyPage({ token, authError = '' }) {
     setError('');
     try {
       const ip = await fetchPublicIp();
-      const outcome = await completeBotVerification({ token, ip, consent: 'agreed' });
+      const outcome = await completeBotVerification({ token, ip, email: identity?.email || '', consent: 'agreed' });
       setResult(outcome.status);
       setOutcome(outcome);
       setStep('done');
