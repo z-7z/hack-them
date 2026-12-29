@@ -8,6 +8,7 @@ export function parseRouteHash(hash) {
   if (botVerify) return { page: 'bot-verify', token: botVerify[1] };
   if (path === '' || path === '/') return { page: 'landing' };
   if (path.startsWith('/login')) return { page: 'login' };
+  if (path.startsWith('/register')) return { page: 'register' };
   if (path.startsWith('/create')) return { page: 'create' };
   if (path.startsWith('/users')) return { page: 'users' };
   if (path.startsWith('/subscription')) return { page: 'subscription' };

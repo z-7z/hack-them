@@ -16,6 +16,7 @@ import { AllUsers } from './pages/AllUsers.jsx';
 import { VerifyPage } from './pages/VerifyPage.jsx';
 import { BotVerifyPage } from './pages/BotVerifyPage.jsx';
 import { OwnerLogin } from './pages/Login.jsx';
+import { OwnerRegister } from './pages/Register.jsx';
 import { Subscription } from './pages/Subscription.jsx';
 import { CustomAuth } from './pages/CustomAuth.jsx';
 
@@ -83,9 +84,11 @@ export default function App() {
     });
   }, []);
 
-  // Signed-in owners who open the login page go straight to the dashboard.
+  // Signed-in owners who open login/register go straight to the dashboard.
   useEffect(() => {
-    if (route.page === 'login' && ownerUser) window.location.hash = '#/dashboard';
+    if ((route.page === 'login' || route.page === 'register') && ownerUser) {
+      window.location.hash = '#/dashboard';
+    }
   }, [route.page, ownerUser]);
 
   // Current plan for the sidebar badge + Custom Link Style gating.
@@ -138,7 +141,9 @@ export default function App() {
             <p className="alert alert-error">{authError}</p>
           </div>
         )}
-        <OwnerLogin authError={callbackError} />
+        {route.page === 'register'
+          ? <OwnerRegister authError={callbackError} />
+          : <OwnerLogin authError={callbackError} />}
       </>
     );
   }

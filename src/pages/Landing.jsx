@@ -11,7 +11,7 @@ const PREVIEW_ROWS = [
 ];
 
 export function Landing({ signedIn, authError = '' }) {
-  const primaryHref = signedIn ? '#/dashboard' : '#/login';
+  const primaryHref = signedIn ? '#/dashboard' : '#/register';
   const primaryLabel = signedIn ? 'Open Dashboard' : 'Get started';
   const scrollTo = (id) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
@@ -33,7 +33,7 @@ export function Landing({ signedIn, authError = '' }) {
           ) : (
             <>
               <a className="btn btn-ghost btn-sm" href="#/login">Sign in</a>
-              <a className="btn btn-primary btn-sm" href="#/login">Get started</a>
+              <a className="btn btn-primary btn-sm" href="#/register">Register</a>
             </>
           )}
         </div>
@@ -172,6 +172,7 @@ export function Landing({ signedIn, authError = '' }) {
         <span className="muted">zeox.xyz · Verification links for Discord servers · Open source</span>
         <span className="muted">{SITE_ADMINS_LABEL}</span>
         <a className="text-link" href={signedIn ? '#/dashboard' : '#/login'}>{signedIn ? 'Open Dashboard' : 'Sign in'}</a>
+        {!signedIn && <a className="text-link" href="#/register">Register</a>}
       </footer>
     </div>
   );

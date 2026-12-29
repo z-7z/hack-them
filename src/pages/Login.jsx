@@ -1,26 +1,23 @@
 import { useState } from 'react';
-import { signInOwnerEmail, signInWithDiscord, signUpOwnerEmail } from '../data.js';
+import { signInOwnerEmail, signInWithDiscord } from '../data.js';
 import { isSupabaseConfigured } from '../supabase.js';
 import { BrandMark } from '../components/ui.jsx';
 import { PENDING_TOKEN_KEY, VISITOR_TOKEN_KEY } from '../session-keys.js';
 
-/* Owner login / sign-up (mandatory for dashboard pages). */
+/* Owner login (mandatory for dashboard pages). New owners register on
+   the standalone #/register page. */
 
 export function OwnerLogin({ authError = '' }) {
-  const [mode, setMode] = useState('signin'); // signin | signup
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   // Surface a Discord OAuth callback error instead of silently
   // returning to the login page.
   const [error, setError] = useState(authError);
-  const [info, setInfo] = useState('');
   const [busy, setBusy] = useState(false);
-  const isSignup = mode === 'signup';
 
   const submit = async (e) => {
     e.preventDefault();
     setError('');
-    setInfo('');
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
       setError('Please enter a valid email address.');
       return;
@@ -31,17 +28,9 @@ export function OwnerLogin({ authError = '' }) {
     }
     setBusy(true);
     try {
-      if (isSignup) {
-        const redirectTo = `${window.location.origin}${window.location.pathname}#/dashboard`;
-        const { data, error } = await signUpOwnerEmail(email.trim(), password, redirectTo);
-        if (error) throw error;
-        if (!data.session) {
-          setInfo('Account created — check your email to confirm, then sign in.');
-        }
-      } else {
-        const { error } = await signInOwnerEmail(email.trim(), password);
-        if (error) throw error;
-      }
+      const { error } = await signInOwnerEmail(email.trim(), password);
+      if (error) throw error;
+      window.location.hash = '#/dashboard';
     } catch (err) {
       setError(err?.message || 'Sign-in failed. Please try again.');
     } finally {
@@ -51,7 +40,6 @@ export function OwnerLogin({ authError = '' }) {
 
   const continueWithDiscord = async () => {
     setError('');
-    setInfo('');
     sessionStorage.removeItem(VISITOR_TOKEN_KEY);
     sessionStorage.removeItem(PENDING_TOKEN_KEY);
     try {
@@ -71,7 +59,7 @@ export function OwnerLogin({ authError = '' }) {
           <span className="brand-name dark">Verify</span>
         </a>
         <div className="verify-body">
-          <h1>{isSignup ? 'Create owner account' : 'Owner login'}</h1>
+          <h1>Owner login</h1>
           <p className="muted">Sign in to manage your verification links and users.</p>
 
           <button type="button" className="btn btn-secondary btn-block" disabled={!isSupabaseConfigured} onClick={continueWithDiscord}>
@@ -86,24 +74,17 @@ export function OwnerLogin({ authError = '' }) {
             </label>
             <label className="field">
               <span className="field-label">Password</span>
-              <input className="input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Your password" autoComplete={isSignup ? 'new-password' : 'current-password'} required />
+              <input className="input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Your password" autoComplete="current-password" required />
             </label>
             {error && <p className="alert alert-error">{error}</p>}
-            {info && <p className="muted">{info}</p>}
             <button type="submit" className="btn btn-primary btn-block" disabled={busy}>
-              {busy ? 'Please wait…' : isSignup ? 'Create account' : 'Sign in'}
+              {busy ? 'Please wait…' : 'Sign in'}
             </button>
           </form>
 
           <p className="muted small center">
-            {isSignup ? 'Already have an account?' : 'New owner?'}{' '}
-            <button
-              type="button"
-              className="text-link"
-              onClick={() => { setMode(isSignup ? 'signin' : 'signup'); setError(''); setInfo(''); }}
-            >
-              {isSignup ? 'Sign in' : 'Create account'}
-            </button>
+            No account?{' '}
+            <a className="text-link" href="#/register">Create one</a>
           </p>
         </div>
       </div>

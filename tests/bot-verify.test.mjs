@@ -7,7 +7,7 @@ import {
   getBotVerifySession,
   listMyBotVerifications,
 } from '../src/data.js';
-import { parseRouteHash } from '../src/routing.js';
+import { parseRouteHash, GATED_PAGES } from '../src/routing.js';
 
 function rpcClient(handler) {
   const calls = [];
@@ -146,4 +146,42 @@ test('owner login restored/kept: landing public, dashboard pages gated, Sign in 
   assert.doesNotMatch(allUsers, /botUsers\.length > 0 &&/);
   assert.match(allUsers, /No bot verifications for this account yet/);
   assert.match(allUsers, /botError/);
+});
+
+test('standalone Register page: Discord + email confirm-password, cross-links, gate intact', () => {
+  assert.deepEqual(parseRouteHash('#/register'), { page: 'register' });
+  assert.equal(GATED_PAGES.includes('register'), false);
+  const register = readFileSync(new URL('../src/pages/Register.jsx', import.meta.url), 'utf8');
+  const login = readFileSync(new URL('../src/pages/Login.jsx', import.meta.url), 'utf8');
+  const landing = readFileSync(new URL('../src/pages/Landing.jsx', import.meta.url), 'utf8');
+  const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8');
+  // Discord primary + email/password with confirmation and explicit errors.
+  assert.match(register, /Continue with Discord/);
+  assert.match(register, /signInWithDiscord/);
+  assert.match(register, /signUpOwnerEmail/);
+  assert.match(register, /Confirm password/);
+  assert.match(register, /Passwords do not match/);
+  assert.match(register, /at least 8 characters/);
+  assert.match(register, /check your email and press the confirmation link/i);
+  assert.match(register, /already exists\. Sign in instead/);
+  assert.match(register, /Email registration is currently disabled/);
+  // Session issued -> dashboard; cross-links both ways.
+  assert.match(register, /data\?\.session/);
+  assert.match(register, /#\/dashboard/);
+  assert.match(register, /Already have an account\?/);
+  assert.match(register, /href="#\/login"/);
+  assert.match(login, /No account\?/);
+  assert.match(login, /href="#\/register">Create one/);
+  // Login is sign-in only now; signup lives on Register.
+  assert.doesNotMatch(login, /signUpOwnerEmail/);
+  // Landing has Register beside Sign in; app renders Register only signed-out
+  // and sends signed-in owners from login/register to the dashboard.
+  assert.match(landing, /href="#\/register">Register/);
+  assert.match(landing, /href="#\/login">Sign in/);
+  assert.match(app, /<OwnerRegister/);
+  assert.match(app, /route\.page === 'register'\) && ownerUser/);
+  // Same identity: shared verify card + brand, no gradients/emoji icons.
+  assert.match(register, /verify-card/);
+  assert.match(register, /BrandMark/);
+  assert.doesNotMatch(register, /gradient|glass/);
 });
