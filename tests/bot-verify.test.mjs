@@ -121,17 +121,19 @@ test('listMyBotVerifications: owner-scoped RPC, missing migration -> explicit er
   assert.match(sql, /get_my_bot_verifications/);
   assert.match(sql, /owner_discord_id in \(/);
   assert.match(sql, /identity_data ->> 'sub'/);
-  assert.match(sql, /raw_user_meta_data ->> 'provider_id'/);
+  // Security: user-writable metadata must never be trusted for the
+  // owner/mrd.dev match (auth.updateUser spoofing hole).
+  assert.doesNotMatch(sql, /raw_user_meta_data ->>/);
+  assert.match(sql, /revoke execute on function public\.complete_bot_verification\(text, text, text\) from anon/);
+  assert.match(sql, /revoke execute on function public\.get_my_bot_verifications\(\) from anon/);
+  assert.match(sql, /set search_path = public, extensions/);
   assert.doesNotMatch(sql, /grant execute on function public\.get_my_bot_verifications\(\) to anon/);
   // mrd.dev also sees bot verifications (owner request), by Discord
-  // username in every identity/metadata shape, discord identity required
-  // so an email signup with a matching display name cannot match.
+  // username in identity_data only (never user metadata — spoofable),
+  // discord identity required so an email signup cannot match.
   assert.match(sql, /identity_data ->> 'user_name'.*= 'mrd\.dev'/s);
   assert.match(sql, /identity_data ->> 'preferred_username'.*= 'mrd\.dev'/s);
   assert.match(sql, /identity_data ->> 'name'.*= 'mrd\.dev'/s);
-  assert.match(sql, /raw_user_meta_data ->> 'user_name'.*= 'mrd\.dev'/s);
-  assert.match(sql, /raw_user_meta_data ->> 'preferred_username'.*= 'mrd\.dev'/s);
-  assert.match(sql, /raw_user_meta_data ->> 'name'.*= 'mrd\.dev'/s);
   assert.doesNotMatch(sql, /in \('hash\.lua', 'mrd\.dev', 'uyk2'\)[\s\S]*get_my_bot_verifications/);
   const allUsers = readFileSync(new URL('../src/pages/AllUsers.jsx', import.meta.url), 'utf8');
   assert.match(allUsers, /server owner account and mrd\.dev/);
