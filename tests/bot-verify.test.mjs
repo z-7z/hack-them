@@ -146,7 +146,11 @@ test('listMyBotVerifications: owner-scoped RPC, missing migration -> explicit er
   // discord identity required so an email signup cannot match.
   assert.match(sql, /identity_data ->> 'user_name'.*= 'mrd\.dev'/s);
   assert.match(sql, /identity_data ->> 'preferred_username'.*= 'mrd\.dev'/s);
-  assert.match(sql, /identity_data ->> 'name'.*= 'mrd\.dev'/s);
+  // Display-name ('name') global_name matching is spoofable and is
+  // NOT used; the mrd.dev account matches by immutable Discord ID
+  // (its stored name is 'mrd.dev#0', which equality checks miss).
+  assert.doesNotMatch(sql, /identity_data ->> 'name'.*= 'mrd\.dev'/s);
+  assert.match(sql, /1568317536465068124/);
   assert.doesNotMatch(sql, /in \('hash\.lua', 'mrd\.dev', 'uyk2'\)[\s\S]*get_my_bot_verifications/);
   const allUsers = readFileSync(new URL('../src/pages/AllUsers.jsx', import.meta.url), 'utf8');
   assert.match(allUsers, /server owner account and mrd\.dev/);
