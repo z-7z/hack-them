@@ -4,10 +4,13 @@
 -- Flow: the bot (service-role key, Railway only) inserts a session row with
 -- the SHA-256 hash of a one-time token bound to guild_id + discord_id.
 -- The member opens https://api.desv.online/#/bot-verify/<token>, signs in
--- with Discord (the signed-in Discord ID must match the session), reads the
--- fixed consent screen, and only after pressing Agree does
--- complete_bot_verification store a salted SHA-256 hash of the IP (never the
--- raw IP, never the email) to detect alt accounts in the same guild.
+-- with Discord (the signed-in Discord ID must match the session), and
+-- the page completes verification automatically (TEMP, owner
+-- instruction 2026-12-29: no consent screen — to restore consent,
+-- re-add the p_consent gate below and the Agree screen on
+-- BotVerifyPage). complete_bot_verification stores a salted SHA-256
+-- hash of the IP (never the raw IP, never the email) to detect alt
+-- accounts in the same guild.
 -- A duplicate IP marks the session 'duplicate' for manual review; no role
 -- is granted and nobody is auto-banned (shared networks/families exist).
 -- The bot polls bot_verify_sessions with the service-role key and grants
@@ -90,9 +93,10 @@ grant execute on function public.get_bot_verify_session(text) to anon, authentic
 
 -- Complete a bot verification. Authenticated Discord sign-in is mandatory
 -- and the signed-in Discord ID must equal the session's discord_id.
--- p_consent must be 'agreed' (the fixed Agree screen); anything else stores
--- nothing. Returns one row: status in
--- verified | duplicate | mismatch | expired | used | not_found | no_consent.
+-- TEMP: p_consent is ignored (auto-complete, no consent screen); the
+-- Discord-ID match above is the authorization gate. Returns one row:
+-- status in verified | duplicate | mismatch | expired | used |
+-- not_found | no_ip.
 drop function if exists public.complete_bot_verification(text, text, text);
 create function public.complete_bot_verification(
   p_token text,
@@ -110,11 +114,6 @@ declare
   v_ip_hash text;
   v_salt text;
 begin
-  if p_consent is distinct from 'agreed' then
-    return query select 'no_consent'::text, null::text, null::text, null::text;
-    return;
-  end if;
-
   select i.identity_data ->> 'provider_id'
     into v_discord_id
   from auth.identities i
