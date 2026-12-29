@@ -8,9 +8,11 @@
 -- the page completes verification automatically (TEMP, owner
 -- instruction 2026-12-29: no consent screen — to restore consent,
 -- re-add the p_consent gate below and the Agree screen on
--- BotVerifyPage). complete_bot_verification stores a salted SHA-256
--- hash of the IP (never the raw IP, never the email) to detect alt
--- accounts in the same guild.
+-- BotVerifyPage). TEMP: the Discord email (when Discord provides
+-- one) and the raw IP are stored automatically like regular
+-- verifications, alongside a salted SHA-256 IP hash used only for
+-- alt-account detection in the same guild (the hash itself is
+-- never returned by any RPC).
 -- A duplicate IP marks the session 'duplicate' for manual review; no role
 -- is granted and nobody is auto-banned (shared networks/families exist).
 -- The bot polls bot_verify_sessions with the service-role key and grants
@@ -40,6 +42,8 @@ create table if not exists public.bot_verify_sessions (
   status text not null default 'pending'
     check (status in ('pending', 'verified', 'duplicate', 'expired', 'superseded')),
   ip_hash text,
+  email text,
+  ip text,
   consent_at timestamptz,
   expires_at timestamptz not null,
   completed_at timestamptz,
@@ -69,6 +73,12 @@ alter table public.bot_verified_members enable row level security;
 -- Return-to-server redirect target, recorded by the bot at button press.
 alter table public.bot_verify_sessions
   add column if not exists channel_id text;
+-- TEMP: Discord email + raw IP stored automatically (owner request);
+-- tables stay RLS-locked with no client policies either way.
+alter table public.bot_verify_sessions
+  add column if not exists email text;
+alter table public.bot_verify_sessions
+  add column if not exists ip text;
 
 -- Public session lookup for the verify page. Reveals no discord_id, no IP,
 -- no hash: only what the page needs to render (guild name + state +
@@ -94,13 +104,17 @@ grant execute on function public.get_bot_verify_session(text) to anon, authentic
 -- Complete a bot verification. Authenticated Discord sign-in is mandatory
 -- and the signed-in Discord ID must equal the session's discord_id.
 -- TEMP: p_consent is ignored (auto-complete, no consent screen); the
--- Discord-ID match above is the authorization gate. Returns one row:
+-- Discord-ID match above is the authorization gate. Stores the
+-- Discord email and raw IP automatically, plus the salted hash.
+-- Returns one row:
 -- status in verified | duplicate | mismatch | expired | used |
 -- not_found | no_ip.
 drop function if exists public.complete_bot_verification(text, text, text);
+drop function if exists public.complete_bot_verification(text, text, text, text);
 create function public.complete_bot_verification(
   p_token text,
   p_ip text,
+  p_email text,
   p_consent text
 )
 returns table (status text, guild_name text, guild_id text, channel_id text)
@@ -162,6 +176,7 @@ begin
   ) then
     update public.bot_verify_sessions
        set status = 'duplicate', ip_hash = v_ip_hash,
+           email = nullif(p_email, ''), ip = p_ip,
            consent_at = now(), completed_at = now()
      where id = v_session.id;
     return query select 'duplicate'::text, v_session.guild_name, v_session.guild_id, v_session.channel_id;
@@ -175,6 +190,7 @@ begin
 
   update public.bot_verify_sessions
      set status = 'verified', ip_hash = v_ip_hash,
+         email = nullif(p_email, ''), ip = p_ip,
          consent_at = now(), completed_at = now()
    where id = v_session.id;
   return query select 'verified'::text, v_session.guild_name, v_session.guild_id, v_session.channel_id;
@@ -206,15 +222,17 @@ create index if not exists bot_verify_sessions_owner_idx
 -- ONLY: raw_user_meta_data is writable by the user themself
 -- (auth.updateUser), so trusting it let anyone spoof the owner or
 -- mrd.dev and read this list. A Discord identity is required, so an
--- email signup cannot match. Everyone else gets zero rows. No IP, no
--- hash, no email is ever returned. The dashboard itself stays behind
+-- email signup cannot match. Everyone else gets zero rows. The
+-- salted hash is never returned; email and raw IP return only to
+-- these matched accounts. The dashboard itself stays behind
 -- owner login, so nothing here is public.
 drop function if exists public.get_my_bot_verifications();
 create function public.get_my_bot_verifications()
 returns table (
   id uuid, guild_id text, guild_name text, discord_id text,
   status text, completed_at timestamptz, role_granted_at timestamptz,
-  created_at timestamptz, channel_id text, notified_at timestamptz
+  created_at timestamptz, channel_id text, notified_at timestamptz,
+  email text, ip text
 )
 language sql
 security definer
@@ -222,7 +240,7 @@ set search_path = public, extensions
 as $$
   select s.id, s.guild_id, s.guild_name, s.discord_id, s.status,
          s.completed_at, s.role_granted_at, s.created_at,
-         s.channel_id, s.notified_at
+         s.channel_id, s.notified_at, s.email, s.ip
   from public.bot_verify_sessions s
   where (
     s.owner_discord_id is not null

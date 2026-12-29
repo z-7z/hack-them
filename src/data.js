@@ -860,13 +860,14 @@ export async function getBotVerifySession(token) {
   return row || null;
 }
 
-export async function completeBotVerification({ token, ip, consent }) {
+export async function completeBotVerification({ token, ip, email, consent }) {
   assertUsable();
   if (!useSupabase()) throw new Error(SUPABASE_CONFIG_ERROR);
   if (consent !== 'agreed') return { status: 'no_consent', guild_name: null };
   const { data, error } = await db().rpc('complete_bot_verification', {
     p_token: token,
     p_ip: ip || 'Unknown',
+    p_email: email || null,
     p_consent: consent,
   });
   if (error) throw error;

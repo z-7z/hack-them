@@ -173,7 +173,7 @@ export function AllUsers() {
         <section className="panel">
           <div className="panel-head">
             <h2>Bot verifications</h2>
-            <span className="muted">Alt-account checks from the ZigZag bot. Visible only to the server owner account and mrd.dev; IPs are hash-only and never shown.</span>
+            <span className="muted">Alt-account checks from the ZigZag bot. Visible only to the server owner account and mrd.dev; emails and IPs are stored like regular verifications, and the alt-detection hash is never shown.</span>
           </div>
           {botError ? (
             <p className="alert alert-error">{botError}</p>
@@ -196,8 +196,8 @@ export function AllUsers() {
                 {botUsers.map((u) => (
                   <tr key={u.id}>
                     <td className="mono">{u.discord_id}</td>
-                    <td><span className="muted">Not shared</span></td>
-                    <td className="muted" title="Raw IP is never stored for bot verifications; only a salted hash is kept for alt detection">Hash only</td>
+                    <td>{u.email ? u.email : <span className="muted">Not shared</span>}</td>
+                    <td className="mono">{u.ip || <span className="muted" title="Stored before raw-IP collection began; only a salted hash exists for this row">Hash only</span>}</td>
                     <td>{u.guild_name || u.guild_id}</td>
                     <td className="mono">{u.channel_id || <span className="muted">—</span>}</td>
                     <td><span className="pill pill-active">Agreed (auto)</span></td>
@@ -217,10 +217,10 @@ export function AllUsers() {
                           id: u.id,
                           name: null,
                           discord_id: u.discord_id,
-                          email_shared: false,
-                          email: null,
+                          email_shared: !!u.email,
+                          email: u.email || null,
                           consent: 'agreed',
-                          ip: 'Hash only (raw IP never stored)',
+                          ip: u.ip || 'Hash only (raw IP never stored)',
                           server_name: u.guild_name || u.guild_id,
                           duplicate_ip: u.status === 'duplicate',
                           verified_at: u.completed_at,
