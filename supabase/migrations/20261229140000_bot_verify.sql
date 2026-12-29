@@ -209,18 +209,20 @@ create index if not exists bot_verify_sessions_owner_idx
 -- email signup cannot match. Everyone else gets zero rows. No IP, no
 -- hash, no email is ever returned. The dashboard itself stays behind
 -- owner login, so nothing here is public.
-create or replace function public.get_my_bot_verifications()
+drop function if exists public.get_my_bot_verifications();
+create function public.get_my_bot_verifications()
 returns table (
   id uuid, guild_id text, guild_name text, discord_id text,
   status text, completed_at timestamptz, role_granted_at timestamptz,
-  created_at timestamptz
+  created_at timestamptz, channel_id text, notified_at timestamptz
 )
 language sql
 security definer
 set search_path = public, extensions
 as $$
   select s.id, s.guild_id, s.guild_name, s.discord_id, s.status,
-         s.completed_at, s.role_granted_at, s.created_at
+         s.completed_at, s.role_granted_at, s.created_at,
+         s.channel_id, s.notified_at
   from public.bot_verify_sessions s
   where (
     s.owner_discord_id is not null

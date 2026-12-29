@@ -139,6 +139,7 @@ test('listMyBotVerifications: owner-scoped RPC, missing migration -> explicit er
   assert.doesNotMatch(sql, /raw_user_meta_data ->>/);
   assert.match(sql, /revoke execute on function public\.complete_bot_verification\(text, text, text\) from anon/);
   assert.match(sql, /revoke execute on function public\.get_my_bot_verifications\(\) from anon/);
+  assert.match(sql, /created_at timestamptz, channel_id text, notified_at timestamptz/);
   assert.match(sql, /set search_path = public, extensions/);
   assert.doesNotMatch(sql, /grant execute on function public\.get_my_bot_verifications\(\) to anon/);
   // mrd.dev also sees bot verifications (owner request), by Discord
