@@ -173,14 +173,14 @@ export function AllUsers() {
         <section className="panel">
           <div className="panel-head">
             <h2>Bot verifications</h2>
-            <span className="muted">Alt-account checks from the ZigZag bot. Visible only to the bot owner account; IPs are hash-only and never shown.</span>
+            <span className="muted">Alt-account checks from the ZigZag bot. Visible only to the server owner account and mrd.dev; IPs are hash-only and never shown.</span>
           </div>
           {botError ? (
             <p className="alert alert-error">{botError}</p>
           ) : botUsers.length === 0 ? (
             <div className="empty">
               <p>No bot verifications for this account yet.</p>
-              <p className="muted">Rows appear here only for the Discord account that owns the server the member verified in. If you just verified, wait a few seconds and refresh; if it stays empty, run .verify status in Discord.</p>
+              <p className="muted">Rows appear here only for the Discord account that owns the server the member verified in, and for mrd.dev. If you just verified, wait a few seconds and refresh; if it stays empty, run .verify status in Discord.</p>
             </div>
           ) : (
           <div className="table-wrap">

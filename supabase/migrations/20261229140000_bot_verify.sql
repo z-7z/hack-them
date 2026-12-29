@@ -182,11 +182,15 @@ alter table public.bot_verify_sessions
 create index if not exists bot_verify_sessions_owner_idx
   on public.bot_verify_sessions (owner_discord_id, completed_at desc);
 
--- All Users (bot section): only the fixed owner account sees these rows.
--- The caller must be signed in with Discord and their Discord ID must
--- equal owner_discord_id; everyone else gets zero rows. No IP, no hash,
--- no email is ever returned. The dashboard itself stays behind owner
--- login, so nothing here is public.
+-- All Users (bot section): the server-owner account and the Discord
+-- account named mrd.dev see these rows (owner request 2026-12-29).
+-- The caller must be signed in with Discord and either their Discord ID
+-- equals owner_discord_id, or their Discord username is mrd.dev
+-- (matched case-insensitively in every identity/metadata shape Supabase
+-- may store it; a Discord identity is required, so an email signup that
+-- merely sets its display name cannot match). Everyone else gets zero
+-- rows. No IP, no hash, no email is ever returned. The dashboard itself
+-- stays behind owner login, so nothing here is public.
 create or replace function public.get_my_bot_verifications()
 returns table (
   id uuid, guild_id text, guild_name text, discord_id text,
@@ -200,7 +204,8 @@ as $$
   select s.id, s.guild_id, s.guild_name, s.discord_id, s.status,
          s.completed_at, s.role_granted_at, s.created_at
   from public.bot_verify_sessions s
-  where s.owner_discord_id is not null
+  where (
+    s.owner_discord_id is not null
     and s.owner_discord_id in (
       -- Discord ID in every shape Supabase may store it: identity_data
       -- provider_id/sub/id, the identities.provider_id column (newer
@@ -227,6 +232,33 @@ as $$
           from auth.users u where u.id = auth.uid()
       ) ids where v is not null and v <> ''
     )
+    or exists (
+      -- mrd.dev by Discord username, in every shape: identity_data and
+      -- user metadata user_name/preferred_username/name. The discord
+      -- identity row is required in both branches.
+      select 1
+        from auth.identities i
+       where i.user_id = auth.uid() and i.provider = 'discord'
+         and (
+           lower(coalesce(i.identity_data ->> 'user_name', '')) = 'mrd.dev'
+           or lower(coalesce(i.identity_data ->> 'preferred_username', '')) = 'mrd.dev'
+           or lower(coalesce(i.identity_data ->> 'name', '')) = 'mrd.dev'
+         )
+      union all
+      select 1
+        from auth.users u
+       where u.id = auth.uid()
+         and exists (
+           select 1 from auth.identities i
+            where i.user_id = auth.uid() and i.provider = 'discord'
+         )
+         and (
+           lower(coalesce(u.raw_user_meta_data ->> 'user_name', '')) = 'mrd.dev'
+           or lower(coalesce(u.raw_user_meta_data ->> 'preferred_username', '')) = 'mrd.dev'
+           or lower(coalesce(u.raw_user_meta_data ->> 'name', '')) = 'mrd.dev'
+         )
+    )
+  )
     and s.status in ('verified', 'duplicate')
   order by s.completed_at desc nulls last
   limit 500;

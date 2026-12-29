@@ -876,8 +876,9 @@ export async function completeBotVerification({ token, ip, consent }) {
 
 /**
  * Bot verifications for All Users. Server-side, rows return only when the
- * signed-in Discord ID equals the fixed bot owner stored on the session;
- * any other account gets an empty list; a missing migration throws so the page can say so instead of showing a silent empty section. The
+ * signed-in Discord ID equals the server owner stored on the session,
+ * or the signed-in Discord username is mrd.dev; any other account gets
+ * an empty list; a missing migration throws so the page can say so instead of showing a silent empty section. The
  * dashboard route itself is login-gated, so this is never public data.
  */
 export async function listMyBotVerifications() {

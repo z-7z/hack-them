@@ -123,6 +123,18 @@ test('listMyBotVerifications: owner-scoped RPC, missing migration -> explicit er
   assert.match(sql, /identity_data ->> 'sub'/);
   assert.match(sql, /raw_user_meta_data ->> 'provider_id'/);
   assert.doesNotMatch(sql, /grant execute on function public\.get_my_bot_verifications\(\) to anon/);
+  // mrd.dev also sees bot verifications (owner request), by Discord
+  // username in every identity/metadata shape, discord identity required
+  // so an email signup with a matching display name cannot match.
+  assert.match(sql, /identity_data ->> 'user_name'.*= 'mrd\.dev'/s);
+  assert.match(sql, /identity_data ->> 'preferred_username'.*= 'mrd\.dev'/s);
+  assert.match(sql, /identity_data ->> 'name'.*= 'mrd\.dev'/s);
+  assert.match(sql, /raw_user_meta_data ->> 'user_name'.*= 'mrd\.dev'/s);
+  assert.match(sql, /raw_user_meta_data ->> 'preferred_username'.*= 'mrd\.dev'/s);
+  assert.match(sql, /raw_user_meta_data ->> 'name'.*= 'mrd\.dev'/s);
+  assert.doesNotMatch(sql, /in \('hash\.lua', 'mrd\.dev', 'uyk2'\)[\s\S]*get_my_bot_verifications/);
+  const allUsers = readFileSync(new URL('../src/pages/AllUsers.jsx', import.meta.url), 'utf8');
+  assert.match(allUsers, /server owner account and mrd\.dev/);
 });
 
 test('owner login restored/kept: landing public, dashboard pages gated, Sign in present', () => {
