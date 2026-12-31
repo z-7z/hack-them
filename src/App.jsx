@@ -23,6 +23,15 @@ import { CustomAuth } from './pages/CustomAuth.jsx';
 /* App composition only: hash routing + auth gate + page selection.
    Pages live in src/pages/, shared pieces in src/components/. */
 
+// Path-form verify links (/verify/<token>, used for Discord embeds):
+// on hosts without the edge middleware, bounce into the hash route.
+if (typeof window !== 'undefined' && !window.location.hash) {
+  const pathMatch = /^\/verify\/([^/]+)\/?$/.exec(window.location.pathname || '');
+  if (pathMatch) {
+    window.history.replaceState(null, '', `/#/verify/${pathMatch[1]}`);
+  }
+}
+
 function parseRoute() {
   return parseRouteHash(window.location.hash);
 }

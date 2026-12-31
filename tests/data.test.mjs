@@ -438,13 +438,32 @@ test('verification links use the api.desv.online origin, not the dashboard origi
   assert.equal(VERIFY_LINK_ORIGIN, 'https://api.desv.online');
   assert.equal(
     verifyLinkUrl('abc123token'),
-    'https://api.desv.online/#/verify/abc123token',
+    'https://api.desv.online/verify/abc123token',
   );
   // Trailing slash on an override origin must not double up.
   assert.equal(
     verifyLinkUrl('abc123token', 'https://api.desv.online/'),
-    'https://api.desv.online/#/verify/abc123token',
+    'https://api.desv.online/verify/abc123token',
   );
+});
+
+test('link entry capture + discord embed plumbing exists', () => {
+  const middleware = readFileSync(new URL('../middleware.js', import.meta.url), 'utf8');
+  assert.match(middleware, /og:title/);
+  assert.match(middleware, /og:image/);
+  assert.match(middleware, /record_link_visit/);
+  assert.match(middleware, /embed_title/);
+  const sql = readFileSync(new URL('../supabase/migrations/20261227222633_verify.sql', import.meta.url), 'utf8');
+  assert.match(sql, /create table if not exists public\.verify_link_visits/);
+  assert.match(sql, /function public\.record_link_visit/);
+  assert.match(sql, /function public\.get_my_link_visits/);
+  assert.match(sql, /revoke execute on function public\.get_my_link_visits\(\) from anon/);
+  // Stored IP at submit time comes from request headers first
+  // (console tampering cannot forge it), client value as fallback.
+  assert.match(sql, /cf-connecting-ip/);
+  const styleModule = readFileSync(new URL('../src/link-style.js', import.meta.url), 'utf8');
+  assert.match(styleModule, /embed_title/);
+  assert.match(styleModule, /embed_image_url/);
 });
 
 /* ---- Custom Link Site Style ---- */

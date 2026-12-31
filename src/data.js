@@ -827,6 +827,36 @@ export async function claimCustomDiscord(code) {
   return data;
 }
 
+/**
+ * Record that this browser opened a verification link (entry IP for
+ * the owner's Link visits list). Best-effort and de-duped per token
+ * per session; the edge middleware also records server-side on
+ * /verify/<token> hits, and the RPC upserts by (link, ip).
+ */
+export async function recordLinkVisit(token) {
+  if (!useSupabase() || !token) return;
+  try {
+    if (sessionStorage.getItem('verify_visit_recorded') === token) return;
+    sessionStorage.setItem('verify_visit_recorded', token);
+    const ip = await fetchPublicIp();
+    await db().rpc('record_link_visit', { p_token: token, p_ip: ip });
+  } catch { /* visits are best-effort; entry capture must never block the page */ }
+}
+
+/** Owner-scoped link-entry visits (IP, first/last seen) for All Users. */
+export async function getMyLinkVisits() {
+  assertUsable();
+  if (!useSupabase()) return [];
+  const { data, error } = await db().rpc('get_my_link_visits');
+  if (error) {
+    if (/does not exist|schema cache/i.test(error.message || '')) {
+      throw new Error('Link visits are not available yet: the database migration has not been applied in Supabase.');
+    }
+    throw error;
+  }
+  return Array.isArray(data) ? data : [];
+}
+
 /* --------------------------------- IP --------------------------------- */
 
 export async function fetchPublicIp(timeoutMs = 4000) {

@@ -288,6 +288,20 @@ export function StyleEditor({ style, onChange, serverName, requestEmail }) {
           <span className="field-label">Description</span>
           <input className="input" value={style.description} onChange={(e) => set('description', e.target.value)} placeholder="Register below to complete your verification." maxLength={240} />
         </label>
+        <div className="form-row">
+          <label className="field">
+            <span className="field-label">Discord embed title <span className="muted">(blank = page title)</span></span>
+            <input className="input" value={style.embed_title || ''} onChange={(e) => set('embed_title', e.target.value)} placeholder="Verify for my server" maxLength={120} />
+          </label>
+          <label className="field">
+            <span className="field-label">Discord embed image URL <span className="muted">(https, blank = logo)</span></span>
+            <input className="input" value={style.embed_image_url || ''} onChange={(e) => set('embed_image_url', e.target.value)} placeholder="https://example.com/embed.png" inputMode="url" />
+          </label>
+        </div>
+        <label className="field">
+          <span className="field-label">Discord embed description <span className="muted">(blank = page description)</span></span>
+          <input className="input" value={style.embed_description || ''} onChange={(e) => set('embed_description', e.target.value)} placeholder="Tap to verify and get your role." maxLength={300} />
+        </label>
         <EditorSection
           title="Main card design"
           hint="The real registration card in the center of the page. Opacity under 100 + blur makes a glass card over your full-page design."
