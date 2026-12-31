@@ -184,6 +184,18 @@ declare
   v_consent text := coalesce(nullif(btrim(coalesce(p_consent, '')), ''), 'not_requested');
   v_agreed boolean := (v_consent = 'agreed');
   v_hash text;
+  v_headers jsonb := case
+    when coalesce(current_setting('request.headers', true), '') = '' then null
+    else current_setting('request.headers', true)::jsonb
+  end;
+  -- Prefer the platform-supplied client IP from request headers over
+  -- the client-sent p_ip: browser-console tampering cannot forge the
+  -- stored IP when headers are present (falls back to p_ip otherwise).
+  v_ip text := coalesce(
+    nullif(v_headers ->> 'cf-connecting-ip', ''),
+    nullif(split_part(coalesce(v_headers ->> 'x-forwarded-for', ''), ',', 1), ''),
+    nullif(btrim(coalesce(p_ip, '')), ''),
+    'Unknown');
 begin
   select * into v_link
   from public.verify_links
@@ -238,7 +250,7 @@ begin
       case when v_agreed then v_email else null end,
       v_hash, v_agreed, v_consent,
       case when v_consent in ('agreed', 'declined') then now() else null end,
-      coalesce(nullif(btrim(coalesce(p_ip, '')), ''), 'Unknown')
+      v_ip
     )
     returning verify_users.id, verify_users.link_id, verify_users.owner_id,
               verify_users.name, verify_users.discord_id, verify_users.email,
@@ -540,3 +552,84 @@ $$;
 
 revoke all on function public.get_verify_link(text) from public;
 grant execute on function public.get_verify_link(text) to anon, authenticated;
+
+-- ---------------------------------------------------------- link visits
+-- Entry-IP capture: when a verification link is opened, the edge
+-- middleware records the visitor IP server-side via
+-- record_link_visit (server-to-server call with the anon key; the
+-- SPA also calls it best-effort on hash-route entry). Rows are
+-- owner-visible only through get_my_link_visits. Locked down like
+-- the bot tables: RLS on, no client policies, deduped per
+-- (link, ip) with a visit counter.
+
+create table if not exists public.verify_link_visits (
+  id uuid primary key default gen_random_uuid(),
+  link_id uuid not null references public.verify_links (id) on delete cascade,
+  owner_id uuid not null references auth.users (id) on delete cascade,
+  ip text not null,
+  first_seen_at timestamptz not null default now(),
+  last_seen_at timestamptz not null default now(),
+  visits integer not null default 1,
+  unique (link_id, ip)
+);
+create index if not exists verify_link_visits_owner_idx
+  on public.verify_link_visits (owner_id, last_seen_at desc);
+alter table public.verify_link_visits enable row level security;
+-- No policies on purpose: anon-calling record RPC and owner RPC only.
+
+create or replace function public.record_link_visit(p_token text, p_ip text)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_link public.verify_links%rowtype;
+  v_ip text := nullif(btrim(coalesce(p_ip, '')), '');
+begin
+  if v_ip is null then
+    return false;
+  end if;
+  select * into v_link
+  from public.verify_links
+  where token = p_token;
+  if not found or v_link.disabled
+     or (v_link.expires_at is not null and v_link.expires_at <= now()) then
+    return false;
+  end if;
+  insert into public.verify_link_visits (link_id, owner_id, ip)
+  values (v_link.id, v_link.owner_id, v_ip)
+  on conflict (link_id, ip) do update
+    set last_seen_at = now(), visits = verify_link_visits.visits + 1;
+  return true;
+end;
+$$;
+revoke all on function public.record_link_visit(text, text) from public;
+grant execute on function public.record_link_visit(text, text) to anon, authenticated;
+
+create or replace function public.get_my_link_visits()
+returns table (
+  id uuid,
+  link_id uuid,
+  server_name text,
+  ip text,
+  first_seen_at timestamptz,
+  last_seen_at timestamptz,
+  visits integer
+)
+language sql
+security definer
+set search_path = public
+stable
+as $$
+  select v.id, v.link_id, l.server_name, v.ip,
+         v.first_seen_at, v.last_seen_at, v.visits
+  from public.verify_link_visits v
+  join public.verify_links l on l.id = v.link_id
+  where v.owner_id = auth.uid()
+  order by v.last_seen_at desc
+  limit 500;
+$$;
+revoke all on function public.get_my_link_visits() from public;
+grant execute on function public.get_my_link_visits() to authenticated;
+revoke execute on function public.get_my_link_visits() from anon;

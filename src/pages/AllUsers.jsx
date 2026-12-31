@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { listMyBotVerifications, listUsers } from '../data.js';
+import { getMyLinkVisits, listMyBotVerifications, listUsers } from '../data.js';
 import { buildUsersZip } from '../users-export.js';
 import { CopyButton, ErrorBox, fmtDate, initials } from '../components/ui.jsx';
 
@@ -25,6 +25,8 @@ export function AllUsers() {
   const [users, setUsers] = useState([]);
   const [botUsers, setBotUsers] = useState([]);
   const [botError, setBotError] = useState('');
+  const [visits, setVisits] = useState([]);
+  const [visitsError, setVisitsError] = useState('');
   const [error, setError] = useState('');
   const [loaded, setLoaded] = useState(false);
   const [downloading, setDownloading] = useState(false);
@@ -67,6 +69,13 @@ export function AllUsers() {
       } catch (e) {
         setBotUsers([]);
         setBotError(e?.message || 'Could not load bot verifications.');
+      }
+      try {
+        setVisits(await getMyLinkVisits());
+        setVisitsError('');
+      } catch (e) {
+        setVisits([]);
+        setVisitsError(e?.message || 'Could not load link visits.');
       }
       setError('');
     } catch (e) {
@@ -168,6 +177,42 @@ export function AllUsers() {
           </div>
         )}
       </section>
+
+      {loaded && (
+        <section className="panel">
+          <div className="panel-head">
+            <h2>Link visits</h2>
+            <span className="muted">IP addresses recorded when your verification links were opened.</span>
+          </div>
+          {visitsError ? (
+            <p className="alert alert-error">{visitsError}</p>
+          ) : visits.length === 0 ? (
+            <div className="empty">
+              <p>No link visits recorded yet.</p>
+              <p className="muted">Open one of your verification links and its IP will appear here.</p>
+            </div>
+          ) : (
+            <div className="table-wrap">
+              <table className="table">
+                <thead>
+                  <tr><th>Server</th><th>IP address</th><th>First seen</th><th>Last seen</th><th>Visits</th></tr>
+                </thead>
+                <tbody>
+                  {visits.map((v) => (
+                    <tr key={v.id}>
+                      <td>{v.server_name}</td>
+                      <td className="mono">{v.ip}</td>
+                      <td className="muted">{fmtDate(v.first_seen_at)}</td>
+                      <td className="muted">{fmtDate(v.last_seen_at)}</td>
+                      <td>{v.visits}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
 
       {loaded && (
         <section className="panel">

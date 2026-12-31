@@ -62,6 +62,11 @@ export const DEFAULT_STYLE = {
   background_image_url: '',
   title: '',
   description: '',
+  // Discord embed (link preview) overrides; '' = fall back to the
+  // page title/description/logo above.
+  embed_title: '',
+  embed_description: '',
+  embed_image_url: '',
   button_text: '',
   custom_html: '',
   // Main card design. Optional colors are '' = follow the theme colors
@@ -160,12 +165,15 @@ export function clampNumber(value, min, max, fallback) {
 const TEXT_LIMITS = [
   ['title', 'Custom title', 80],
   ['description', 'Description', 240],
+  ['embed_title', 'Discord embed title', 120],
+  ['embed_description', 'Discord embed description', 300],
   ['button_text', 'Button text', 40],
 ];
 
 const URL_FIELDS = [
   ['logo_url', 'Logo URL'],
   ['background_image_url', 'Background image URL'],
+  ['embed_image_url', 'Discord embed image URL'],
 ];
 
 const MAX_URL_LENGTH = 500;

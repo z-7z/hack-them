@@ -7,6 +7,7 @@ import {
   getCurrentSessionUser,
   getLinkByToken,
   linkStatus,
+  recordLinkVisit,
   registerVerification,
   signInWithDiscord,
   signOutVisitorSession,
@@ -93,6 +94,12 @@ export function VerifyPage({ token, authError = '' }) {
       });
     return () => { mounted = false; };
   }, [token, reload]);
+
+  // Record the entry IP for the owner's Link visits list (best-effort;
+  // the server-side path capture in middleware covers shared links).
+  useEffect(() => {
+    recordLinkVisit(token);
+  }, [token]);
 
   // Work out whose session this is, and prefill from Discord after OAuth.
   useEffect(() => {

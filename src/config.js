@@ -21,6 +21,10 @@ export const API_ORIGIN = String(
 
 export const VERIFY_LINK_ORIGIN = API_ORIGIN;
 
+// Path form (/verify/<token>): on Vercel the edge middleware serves
+// per-link Discord embed tags for these and redirects browsers into
+// the hash-routed app. Hash-form links (#/verify/<token>) keep
+// working unchanged.
 export function verifyLinkUrl(token, origin = VERIFY_LINK_ORIGIN) {
-  return `${String(origin).replace(/\/+$/, '')}/#/verify/${token}`;
+  return `${String(origin).replace(/\/+$/, '')}/verify/${token}`;
 }
